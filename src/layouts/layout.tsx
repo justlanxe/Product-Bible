@@ -1,0 +1,223 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { homePath, navigate, useStore } from '@/lib/store';
+import { ROLE_LABEL, type Role, type ThemeMode } from '@/lib/types';
+import { Button, Dropdown, I, MenuItem, Modal, cx } from '@/components/ui';
+
+interface NavItem { to: string; label: string; icon: string; badge?: number }
+
+export const navFor = (role: Role, pending: number): NavItem[] => {
+  const b = `/${role}`;
+  if (role === 'admin')
+    return [
+      { to: b, label: 'Dashboard', icon: 'speedometer2' },
+      { to: `${b}/products`, label: 'Products', icon: 'box-seam' },
+      { to: `${b}/accounts`, label: 'Manage Accounts', icon: 'people' },
+      { to: `${b}/otp`, label: 'OTP Approvals', icon: 'key', badge: pending },
+      { to: `${b}/logs`, label: 'Activity Logs', icon: 'clock-history' },
+      { to: `${b}/archive`, label: 'Archive', icon: 'archive' },
+      { to: `${b}/settings`, label: 'System Settings', icon: 'gear' },
+      { to: `${b}/profile`, label: 'Profile', icon: 'person-circle' },
+    ];
+  return [
+    { to: b, label: 'Dashboard', icon: 'speedometer2' },
+    { to: `${b}/products`, label: role === 'qa' ? 'Gas Products' : 'Formulations', icon: role === 'qa' ? 'box-seam' : 'flask' },
+    { to: `${b}/check`, label: role === 'qa' ? 'Check Assurance' : 'Check Formulation', icon: 'clipboard-check' },
+    { to: `${b}/protected`, label: 'Protected Products', icon: 'shield-lock' },
+    { to: `${b}/history`, label: 'Verification History', icon: 'clock-history' },
+    { to: `${b}/profile`, label: 'Profile', icon: 'person-circle' },
+  ];
+};
+
+export const Logo = ({ light }: { light?: boolean }) => (
+  <span className="flex items-center gap-2.5">
+    <span className="grid size-9 place-items-center rounded-lg bg-brand-2 text-lg text-[#04130a]"><I n="droplet-half" /></span>
+    <span className={cx('leading-tight', light ? 'text-white' : 'text-fg')}>
+      <span className="block text-sm font-bold tracking-wide">ORACLE PETROLEUM</span>
+      <span className={cx('block text-[11px]', light ? 'text-side-fg' : 'text-muted')}>Corp.</span>
+    </span>
+  </span>
+);
+
+function ThemeMenu() {
+  const { theme, setTheme } = useStore();
+  const opts: [ThemeMode, string, string][] = [['light', 'Light mode', 'sun'], ['dark', 'Dark mode', 'moon-stars'], ['system', 'System default', 'display']];
+  return (
+    <Dropdown label="Change theme" width="w-48" trigger={<span className="grid size-10 place-items-center text-lg text-muted hover:text-fg"><I n={theme === 'dark' ? 'moon-stars' : theme === 'light' ? 'sun' : 'circle-half'} /></span>}>
+      {(close) => opts.map(([k, l, ic]) => <MenuItem key={k} icon={ic} active={theme === k} onClick={() => { setTheme(k); close(); }}>{l}</MenuItem>)}
+    </Dropdown>
+  );
+}
+
+function Notifications() {
+  const { notices, markRead } = useStore();
+  const unread = notices.filter((n) => !n.read).length;
+  return (
+    <Dropdown label={`Notifications, ${unread} unread`} width="w-[min(22rem,calc(100vw-2rem))]"
+      trigger={<span className="relative grid size-10 place-items-center text-lg text-muted hover:text-fg"><I n="bell" />{unread > 0 && <span className="absolute right-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-4 text-white dark:text-red-950">{unread}</span>}</span>}>
+      {() => (
+        <div>
+          <div className="flex items-center justify-between px-3 py-2">
+            <b className="text-sm">Notifications</b>
+            <button onClick={() => markRead()} className="text-xs font-semibold text-brand hover:underline">Mark all as read</button>
+          </div>
+          <div className="max-h-96 overflow-y-auto">
+            {notices.length === 0 && <p className="px-3 py-8 text-center text-sm text-muted"><I n="bell-slash" className="mb-2 block text-2xl" />You are all caught up.</p>}
+            {notices.map((n) => (
+              <button key={n.id} onClick={() => markRead(n.id)} className="flex w-full gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-soft">
+                <span className={cx('mt-0.5 grid size-8 shrink-0 place-items-center rounded-full', n.read ? 'bg-soft text-muted' : 'bg-tint text-okt')}><I n={n.icon} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 text-sm font-semibold">{n.title}{!n.read && <span className="size-2 rounded-full bg-brand-2" aria-label="Unread" />}</span>
+                  <span className="block text-xs text-muted">{n.desc}</span>
+                  <span className="mt-0.5 block text-[11px] text-muted/80">{n.when}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </Dropdown>
+  );
+}
+
+export const initials = (n: string) => n.split(' ').map((x) => x[0]).slice(0, 2).join('');
+
+function SessionWatcher() {
+  const { expiry, user, logout, extendSession } = useStore();
+  const [left, setLeft] = useState(expiry - Date.now());
+  useEffect(() => {
+    const t = setInterval(() => {
+      const l = expiry - Date.now();
+      setLeft(l);
+      if (l <= 0 && user) logout({ kind: 'error', msg: 'Your session has expired. Please sign in again.' });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [expiry, user, logout]);
+  const warn = left > 0 && left <= 5 * 60000;
+  const mm = Math.max(0, Math.floor(left / 60000));
+  const ss = String(Math.max(0, Math.floor((left % 60000) / 1000))).padStart(2, '0');
+  return (
+    <>
+      <span className={cx('hidden items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-xs font-medium sm:flex', warn ? 'bg-warn-tint text-warn' : 'bg-soft text-muted')} title="Time left in this session">
+        <I n="hourglass-split" />{mm}:{ss}
+      </span>
+      <Modal open={warn} onClose={() => {}} dismissable={false} title="Your session is about to expire." icon="clock-history" size="sm"
+        footer={<><Button variant="outline" icon="box-arrow-right" onClick={() => logout()}>Logout</Button><Button icon="arrow-clockwise" onClick={extendSession}>Continue Session</Button></>}>
+        <p className="text-sm text-muted">For your security you will be signed out in <b className="font-mono text-fg">{mm}:{ss}</b>. Choose Continue Session to stay signed in.</p>
+      </Modal>
+    </>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const { user, path, otp, logout } = useStore();
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
+  useEffect(() => setDrawer(false), [path]);
+  if (!user) return null;
+  const pending = otp.filter((r) => r.status === 'Pending').length;
+  const items = navFor(user.role, pending);
+  const isActive = (to: string) => (to === `/${user.role}` ? path === to : path === to || path.startsWith(to + '/'));
+
+  const Nav = ({ compact }: { compact: boolean }) => (
+    <nav aria-label="Main navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      {items.map((it) => (
+        <a key={it.to} href={`#${it.to}`} aria-current={isActive(it.to) ? 'page' : undefined}
+          className={cx('group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition', isActive(it.to) ? 'bg-brand-2 text-[#04130a]' : 'text-side-fg hover:bg-white/10 hover:text-white', compact && 'justify-center px-0')}>
+          <I n={it.icon} className="text-base" />
+          {!compact && <span className="flex-1 truncate">{it.label}</span>}
+          {!compact && !!it.badge && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-amber-950">{it.badge}</span>}
+          {compact && !!it.badge && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-amber-400" />}
+          {compact && <span role="tooltip" className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg group-hover:opacity-100 group-focus-visible:opacity-100">{it.label}</span>}
+        </a>
+      ))}
+    </nav>
+  );
+  const Foot = ({ compact }: { compact: boolean }) => (
+    <div className="space-y-1 border-t border-white/10 p-3">
+      <button onClick={() => setConfirmOut(true)} className={cx('group relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-side-fg transition hover:bg-white/10 hover:text-white', compact && 'justify-center px-0')}>
+        <I n="box-arrow-right" className="text-base" />
+        {!compact ? 'Logout' : <span role="tooltip" className="pointer-events-none absolute left-full z-50 ml-3 rounded bg-slate-900 px-2 py-1 text-xs text-white opacity-0 group-hover:opacity-100">Logout</span>}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-bg">
+      <aside className={cx('fixed inset-y-0 left-0 z-40 hidden flex-col bg-side transition-[width] duration-200 lg:flex', collapsed ? 'w-[72px]' : 'w-64')}>
+        <div className={cx('flex h-16 items-center border-b border-white/10', collapsed ? 'justify-center' : 'px-5')}>
+          {collapsed ? <span className="grid size-9 place-items-center rounded-lg bg-brand-2 text-lg text-[#04130a]"><I n="droplet-half" /></span> : <Logo light />}
+        </div>
+        <Nav compact={collapsed} />
+        <Foot compact={collapsed} />
+      </aside>
+
+      {drawer && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div className="absolute inset-0 bg-slate-950/60" onClick={() => setDrawer(false)} />
+          <aside className="pop absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-side">
+            <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+              <Logo light />
+              <button aria-label="Close navigation" onClick={() => setDrawer(false)} className="text-side-fg"><I n="x-lg" className="text-xl" /></button>
+            </div>
+            <Nav compact={false} />
+            <Foot compact={false} />
+          </aside>
+        </div>
+      )}
+
+      <div className={cx('transition-[padding] duration-200', collapsed ? 'lg:pl-[72px]' : 'lg:pl-64')}>
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-card/90 px-4 backdrop-blur sm:px-6">
+          <button aria-label="Open navigation" onClick={() => setDrawer(true)} className="grid size-10 place-items-center rounded-lg text-xl text-muted hover:bg-soft lg:hidden"><I n="list" /></button>
+          <button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-pressed={collapsed} onClick={() => setCollapsed(!collapsed)} className="hidden size-10 place-items-center rounded-lg text-xl text-muted hover:bg-soft lg:grid"><I n={collapsed ? 'layout-sidebar-inset' : 'layout-sidebar-inset-reverse'} /></button>
+          <div className="ml-1 hidden min-w-0 md:block">
+            <p className="truncate text-sm font-semibold">Gas Management &amp; Verification System</p>
+            <p className="text-xs text-muted">{ROLE_LABEL[user.role]}</p>
+          </div>
+          <div className="ml-auto flex items-center gap-1">
+            <SessionWatcher />
+            <Notifications />
+            <ThemeMenu />
+            <Dropdown label="Open profile menu" width="w-64" trigger={
+              <span className="flex items-center gap-2.5 py-1 pl-1 pr-2">
+                <span className="grid size-9 place-items-center rounded-full bg-brand text-sm font-bold text-brand-fg">{initials(user.name)}</span>
+                <span className="hidden text-left leading-tight sm:block"><span className="block text-sm font-semibold">{user.name}</span><span className="block text-xs text-muted">{ROLE_LABEL[user.role]}</span></span>
+                <I n="chevron-down" className="text-xs text-muted" />
+              </span>}>
+              {(close) => (
+                <div>
+                  <div className="border-b border-line px-3 py-2.5"><p className="text-sm font-semibold">{user.name}</p><p className="truncate text-xs text-muted">{user.email}</p></div>
+                  <div className="pt-1.5">
+                    <MenuItem icon="person-circle" onClick={() => { close(); navigate(`/${user.role}/profile`); }}>My profile</MenuItem>
+                    {user.role === 'admin' && <MenuItem icon="gear" onClick={() => { close(); navigate('/admin/settings'); }}>System settings</MenuItem>}
+                    <MenuItem icon="box-arrow-right" danger onClick={() => { close(); setConfirmOut(true); }}>Logout</MenuItem>
+                  </div>
+                </div>
+              )}
+            </Dropdown>
+          </div>
+        </header>
+        <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-8">{children}</main>
+      </div>
+
+      <Modal open={confirmOut} onClose={() => setConfirmOut(false)} title="Sign out?" icon="box-arrow-right" size="sm"
+        footer={<><Button variant="outline" onClick={() => setConfirmOut(false)}>Cancel</Button><Button variant="danger" icon="box-arrow-right" onClick={() => logout()}>Logout</Button></>}>
+        <p className="text-sm text-muted">Any unsaved work and unlocked protected products will be closed.</p>
+      </Modal>
+    </div>
+  );
+}
+
+export function NotAuthorized() {
+  const { user } = useStore();
+  return (
+    <div className="grid min-h-[60vh] place-items-center">
+      <div className="max-w-md text-center">
+        <span className="mx-auto mb-4 grid size-16 place-items-center rounded-full bg-danger-tint text-3xl text-danger"><I n="shield-x" /></span>
+        <h1 className="text-xl font-bold">You are not authorized to access this page.</h1>
+        <p className="mt-2 text-sm text-muted">This area belongs to another role. This attempt has been recorded.</p>
+        {user && <Button className="mt-5" icon="house" onClick={() => navigate(homePath(user.role))}>Go to my dashboard</Button>}
+      </div>
+    </div>
+  );
+}

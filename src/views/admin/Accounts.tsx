@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import { now, useStore } from '@/lib/store';
+import { includes } from '@/utils/helpers';
+import { initials } from '@/layouts/layout';
+import { ROLE_LABEL, type Role, type User } from '@/lib/types';
+import { Badge, Button, Confirm, DataTable, Empty, Field, FilterSelect, IconButton, Input, Modal, PageHeader, PasswordField, Select, Tabs, Toolbar, type Col } from '@/components/ui';
+import { Info } from './ProductDetail';
+
+const tempPw = () => 'Opc@' + Math.random().toString(36).slice(2, 8);
+
+function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void }) {
+  const { users, saveUser, toast } = useStore();
+  const [f, setF] = useState<User>(() => edit ?? { id: `u${Date.now()}`, name: '', email: '', username: '', password: tempPw(), role: 'qa', active: true, archived: false, phone: '', lastLogin: 'Never', created: now().date });
+  const [e, setE] = useState<Record<string, string>>({});
+  const set = (p: Partial<User>) => setF((x) => ({ ...x, ...p }));
+  const save = () => {
+    const er: Record<string, string> = {};
+    if (!f.name.trim()) er.name = 'Enter the full name.';
+    if (!/^\S+@\S+\.\S+$/.test(f.email)) er.email = 'Enter a valid email address.';
+    if (!f.username.trim()) er.username = 'Enter a username.';
+    else if (users.some((u) => u.username.toLowerCase() === f.username.toLowerCase() && u.id !== f.id)) er.username = 'This username is taken.';
+    if (!edit && f.password.length < 8) er.password = 'Use at least 8 characters.';
+    setE(er);
+    if (Object.keys(er).length) return;
+    saveUser(f, !edit);
+    toast('success', edit ? 'Account successfully updated.' : 'Account successfully created.');
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title={edit ? 'Edit User' : 'Add User'} icon={edit ? 'pencil' : 'person-plus'} size="lg"
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button icon="check2-circle" onClick={save}>{edit ? 'Save Changes' : 'Create User'}</Button></>}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Full Name" required error={e.name}><Input value={f.name} onChange={(x) => set({ name: x.target.value })} /></Field>
+        <Field label="Email" required error={e.email}><Input type="email" value={f.email} onChange={(x) => set({ email: x.target.value })} /></Field>
+        <Field label="Username" required error={e.username}><Input value={f.username} onChange={(x) => set({ username: x.target.value })} /></Field>
+        {!edit ? <Field label="Temporary Password" required error={e.password} hint="The user must change it after first sign-in."><PasswordField value={f.password} onChange={(v) => set({ password: v })} /></Field> : <Field label="Phone"><Input value={f.phone} onChange={(x) => set({ phone: x.target.value })} /></Field>}
+        <Field label="Role"><Select value={f.role} onChange={(x) => set({ role: x.target.value as Role })}>{(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</Select></Field>
+        <Field label="Status"><Select value={f.active ? 'Active' : 'Inactive'} onChange={(x) => set({ active: x.target.value === 'Active' })}><option>Active</option><option>Inactive</option></Select></Field>
+      </div>
+    </Modal>
+  );
+}
+
+export default function Accounts() {
+  const { users, patchUser, toast } = useStore();
+  const [tab, setTab] = useState<'all' | 'active' | 'inactive'>('all');
+  const [q, setQ] = useState('');
+  const [role, setRole] = useState('');
+  const [form, setForm] = useState<{ edit: User | null } | null>(null);
+  const [view, setView] = useState<User | null>(null);
+  const [toggle, setToggle] = useState<User | null>(null);
+  const [reset, setReset] = useState<User | null>(null);
+  const [arch, setArch] = useState<User | null>(null);
+
+  const live = users.filter((u) => !u.archived);
+  const byTab = live.filter((u) => tab === 'all' || (tab === 'active' ? u.active : !u.active));
+  const rows = byTab.filter((u) => includes([u.name, u.email, u.username], q) && (!role || ROLE_LABEL[u.role] === role));
+
+  const cols: Col<User>[] = [
+    { key: 'n', header: 'Name', sort: (u) => u.name, render: (u) => (
+      <div className="flex min-w-40 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-tint text-xs font-bold text-okt">{initials(u.name)}</span><span className="font-semibold">{u.name}</span></div>) },
+    { key: 'e', header: 'Email', render: (u) => <span className="text-muted">{u.email}</span> },
+    { key: 'un', header: 'Username', render: (u) => <span className="font-mono text-xs">{u.username}</span> },
+    { key: 'r', header: 'Role', sort: (u) => u.role, render: (u) => <span className="whitespace-nowrap">{ROLE_LABEL[u.role]}</span> },
+    { key: 's', header: 'Status', sort: (u) => +u.active, render: (u) => <Badge status={u.active ? 'Active' : 'Inactive'} /> },
+    { key: 'l', header: 'Last Login', sort: (u) => u.lastLogin, render: (u) => <span className="whitespace-nowrap text-xs">{u.lastLogin}</span> },
+    { key: 'c', header: 'Date Created', sort: (u) => u.created, render: (u) => <span className="whitespace-nowrap">{u.created}</span> },
+    { key: 'a', header: 'Actions', render: (u) => (
+      <div className="flex gap-0.5">
+        <IconButton icon="eye" label="View" onClick={() => setView(u)} />
+        <IconButton icon="pencil" label="Edit" onClick={() => setForm({ edit: u })} />
+        <IconButton icon={u.active ? 'person-dash' : 'person-check'} label={u.active ? 'Deactivate' : 'Activate'} onClick={() => setToggle(u)} />
+        <IconButton icon="key" label="Reset Password" onClick={() => setReset(u)} />
+        <IconButton icon="archive" label="Archive" onClick={() => setArch(u)} />
+      </div>) },
+  ];
+
+  return (
+    <>
+      <PageHeader title="Manage Accounts" sub="Create, update and control access for every user." crumbs={[{ label: 'Dashboard', to: '/admin' }, { label: 'Manage Accounts' }]}
+        actions={<Button icon="person-plus" onClick={() => setForm({ edit: null })}>Add User</Button>} />
+      <Tabs value={tab} onChange={setTab} tabs={[
+        { id: 'all', label: 'All Users', count: live.length },
+        { id: 'active', label: 'Active Users', count: live.filter((u) => u.active).length },
+        { id: 'inactive', label: 'Inactive Users', count: live.filter((u) => !u.active).length },
+      ]} />
+      <Toolbar search={q} onSearch={setQ} placeholder="Search by name, email or username">
+        <FilterSelect label="Role" value={role} onChange={setRole} options={Object.values(ROLE_LABEL)} />
+      </Toolbar>
+      <DataTable rows={rows} cols={cols} rowKey={(u) => u.id} empty={<Empty icon="people" title="No users found." desc="Try a different search or tab." />} />
+
+      {form && <UserForm edit={form.edit} onClose={() => setForm(null)} />}
+      <Modal open={!!view} onClose={() => setView(null)} title="User details" icon="person-circle" footer={<Button variant="outline" onClick={() => setView(null)}>Close</Button>}>
+        {view && <dl className="grid gap-4 sm:grid-cols-2"><Info label="Name">{view.name}</Info><Info label="Role">{ROLE_LABEL[view.role]}</Info><Info label="Email">{view.email}</Info><Info label="Username">{view.username}</Info><Info label="Phone">{view.phone}</Info><Info label="Status"><Badge status={view.active ? 'Active' : 'Inactive'} /></Info><Info label="Last Login">{view.lastLogin}</Info><Info label="Date Created">{view.created}</Info></dl>}
+      </Modal>
+      <Confirm open={!!toggle} onClose={() => setToggle(null)} danger={!!toggle?.active} title={toggle?.active ? 'Deactivate account?' : 'Activate account?'} confirmLabel={toggle?.active ? 'Deactivate' : 'Activate'}
+        message={toggle?.active ? <>{toggle.name} will no longer be able to sign in.</> : <>{toggle?.name} will be able to sign in again.</>}
+        onConfirm={() => { if (toggle) { patchUser(toggle.id, { active: !toggle.active }, toggle.active ? 'Deactivate' : 'Activate'); toast('success', `Account ${toggle.active ? 'deactivated' : 'activated'}.`); } }} />
+      <Confirm open={!!reset} onClose={() => setReset(null)} title="Reset password?" icon="key" confirmLabel="Reset password"
+        message={<>A temporary password will be created for {reset?.name}. They must change it at next sign-in.</>}
+        onConfirm={() => { if (reset) { const t = tempPw(); patchUser(reset.id, { password: t }, 'Reset'); toast('success', `Password reset. Temporary password: ${t}`); } }} />
+      <Confirm open={!!arch} onClose={() => setArch(null)} title="Archive account?" icon="archive" confirmLabel="Archive"
+        message={<>{arch?.name} will be moved to the Archive and signed out of all sessions. You can restore it later.</>}
+        onConfirm={() => { if (arch) { patchUser(arch.id, { archived: true, active: false }, 'Archive'); toast('success', 'Account archived.'); } }} />
+    </>
+  );
+}

@@ -1,0 +1,128 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import 'bootstrap-icons/font/bootstrap-icons.css';
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --fg: #0f172a;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --soft: #f1f5f9;
+  --brand: #166534;
+  --brand-fg: #ffffff;
+  --brand-2: #22c55e;
+  --accent: #84cc16;
+  --brand-tint: #dcfce7;
+  --side: #0c2e1b;
+  --side-fg: #cfe5d6;
+  --info: #1d4ed8;
+  --info-tint: #dbeafe;
+  --warn: #a16207;
+  --warn-tint: #fef3c7;
+  --danger: #b91c1c;
+  --danger-tint: #fee2e2;
+  --ok-text: #166534;
+}
+.dark {
+  --bg: #0b1410;
+  --card: #122019;
+  --fg: #f1f5f9;
+  --muted: #94a3b8;
+  --line: #24352b;
+  --soft: #172a20;
+  --brand: #22c55e;
+  --brand-fg: #04130a;
+  --brand-2: #34d399;
+  --accent: #a3e635;
+  --brand-tint: #14532d;
+  --side: #08100c;
+  --side-fg: #a9c4b3;
+  --info: #93c5fd;
+  --info-tint: #172554;
+  --warn: #fcd34d;
+  --warn-tint: #422006;
+  --danger: #fca5a5;
+  --danger-tint: #450a0a;
+  --ok-text: #86efac;
+}
+
+@theme inline {
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-2: var(--brand-2);
+  --color-accent: var(--accent);
+  --color-tint: var(--brand-tint);
+  --color-side: var(--side);
+  --color-side-fg: var(--side-fg);
+  --color-info: var(--info);
+  --color-info-tint: var(--info-tint);
+  --color-warn: var(--warn);
+  --color-warn-tint: var(--warn-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-okt: var(--ok-text);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: var(--brand-2);
+  color: #04130a;
+}
+:focus-visible {
+  outline: 2px solid var(--brand-2);
+  outline-offset: 2px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:hover {
+  scrollbar-color: var(--line) transparent;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--brand);
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pop {
+  animation: pop 0.18s ease-out;
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+.shake {
+  animation: shake 0.3s;
+}
