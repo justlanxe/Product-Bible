@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { navigate } from '@/lib/store';
+import { useNow } from '@/hooks/useNow';
 import { parseLines, type Verdict, type Verification } from '@/lib/types';
 import {
   Alert,
@@ -23,6 +24,8 @@ const VERDICTS: { v: Verdict; icon: string; tone: string }[] = [
   { v: 'Failed', icon: 'x-circle-fill', tone: 'text-danger' },
   { v: 'Needs Revision', icon: 'arrow-repeat', tone: 'text-warn' },
 ];
+
+const newId = () => `v-${Date.now().toString(36)}`;
 
 export default function Check({ id }: { id: string }) {
   const s = useStaff();
@@ -57,11 +60,7 @@ export default function Check({ id }: { id: string }) {
   const [file, setFile] = useState('');
   const [errs, setErrs] = useState(false);
   const [ask, setAsk] = useState(false);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow();
 
   if (!p)
     return (
@@ -79,7 +78,7 @@ export default function Check({ id }: { id: string }) {
     );
   if (!s.mine.some((item) => item.id === p.id))
     return <Empty icon="shield-lock" title="This item is not assigned to your role." />;
-  if (!s.canAccess(p) || s.unlockExpiry(p.id) <= Date.now())
+  if (!s.canAccess(p) || s.unlockExpiry(p.id) <= now)
     return (
       <Card>
         <Empty
@@ -95,7 +94,7 @@ export default function Check({ id }: { id: string }) {
     setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   const build = (status: 'Draft' | 'Submitted'): Verification => ({
-    id: existing?.id ?? `v-${Date.now().toString(36)}`,
+    id: existing?.id ?? newId(),
     productId: p.id,
     userId: user!.id,
     role,

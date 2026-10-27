@@ -18,6 +18,7 @@ const stamp = () => {
   return `${n.date} ${n.time}`;
 };
 const uid = (p: string) => `${p}-${crypto.randomUUID()}`;
+const newOtpCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
 const NOT_CONFIGURED = 'Supabase is not configured. Add the keys to .env.local and restart the app.';
 
@@ -521,7 +522,7 @@ function useStoreValue() {
     const r = otp.find((x) => x.id === id);
     if (!r) return;
     const p = products.find((x) => x.id === r.productId);
-    const code = approve ? String(Math.floor(100000 + Math.random() * 900000)) : undefined;
+    const code = approve ? newOtpCode() : undefined;
     const decided = { status: approve ? 'Approved' : 'Rejected', code, decidedAt: stamp() } as const;
     setOtp((o) => o.map((x) => (x.id === id ? { ...x, ...decided } : x)));
     write('OTP decision', (c) =>

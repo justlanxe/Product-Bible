@@ -13,7 +13,6 @@ import {
   I,
   Mono,
   PageHeader,
-  ProductImage,
   Tabs,
   type Col,
 } from '@/components/ui';

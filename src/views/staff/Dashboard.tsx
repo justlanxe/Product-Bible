@@ -1,15 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useNow } from '@/hooks/useNow';
 import { Badge, Button, Card, CardHead, Empty, I, Mono, PageHeader, ProductImage, Stat } from '@/components/ui';
 import { useStaff } from '@/hooks/useStaff';
 import { ROLE_LABEL } from '@/lib/types';
 
 export default function StaffDashboard() {
   const t = useStaff();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow();
   const locked = t.mine.filter((p) => !t.canAccess(p));
   const pending = t.otp.filter((r) => r.userId === t.user?.id && r.status === 'Pending');
   return (
@@ -47,7 +43,7 @@ export default function StaffDashboard() {
         {t.mine.map((p) => {
           const req = t.myRequest(p.id);
           const isLocked = !t.canAccess(p);
-          const left = Math.max(0, Math.floor((t.unlockExpiry(p.id) - Date.now()) / 1000));
+          const left = Math.max(0, Math.floor((t.unlockExpiry(p.id) - now) / 1000));
           return (
             <Card key={p.id} pad={false} className="overflow-hidden">
               <ProductImage src={p.image} alt={p.name} watermark className="h-40 w-full" />

@@ -322,7 +322,7 @@ export function ToastHost() {
   } as const;
   return (
     <div
-      className="pointer-events-none fixed bottom-4 right-4 z-[80] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
+      className="pointer-events-none fixed bottom-4 right-4 z-80 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
       aria-live="polite"
     >
       {toasts.map((t) => (
@@ -374,7 +374,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-70 grid place-items-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => e.target === e.currentTarget && dismissable && onClose()}
     >
       <div
@@ -429,7 +429,12 @@ export function Confirm({
   typed?: string;
 }) {
   const [t, setT] = useState('');
-  useEffect(() => setT(''), [open]);
+  // Clear the typed confirmation whenever the dialog opens or closes.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    setT('');
+  }
   return (
     <Modal
       open={open}
@@ -670,7 +675,7 @@ export function Toggle({
         <span
           className={cx(
             'absolute top-0.5 size-5 rounded-full bg-white shadow transition-all',
-            checked ? 'left-[22px]' : 'left-0.5',
+            checked ? 'left-5.5' : 'left-0.5',
           )}
         />
       </button>
@@ -701,6 +706,7 @@ export function FileUpload({
     <div>
       {value ? (
         <div className="relative overflow-hidden rounded-xl border border-line bg-soft">
+          {/* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL images; next/image adds nothing here */}
           <img src={value} alt="Product preview" className="h-48 w-full object-cover" />
           <div className="absolute right-2 top-2 flex gap-1.5">
             <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-card/95 px-3 text-xs font-semibold shadow hover:bg-card">
@@ -905,7 +911,12 @@ export function DataTable<T>({
 }) {
   const [sort, setSort] = useState(defaultSort ?? null);
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [rows.length]);
+  // Go back to the first page when the number of rows changes (search, filter, tab).
+  const [rowCount, setRowCount] = useState(rows.length);
+  if (rowCount !== rows.length) {
+    setRowCount(rows.length);
+    setPage(1);
+  }
   const sorted = useMemo(() => {
     const c = cols.find((x) => x.key === sort?.key);
     if (!c?.sort || !sort) return rows;
@@ -919,7 +930,7 @@ export function DataTable<T>({
   return (
     <Card pad={false} className="overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <table className="w-full min-w-180 text-left text-sm">
           <thead className="bg-soft text-xs uppercase tracking-wide text-muted">
             <tr>
               {cols.map((c) => (
@@ -1014,7 +1025,7 @@ export function Toolbar({
 }) {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2.5">
-      <div className="min-w-[14rem] flex-1 sm:max-w-sm">
+      <div className="min-w-56 flex-1 sm:max-w-sm">
         <Input
           icon="search"
           value={search}
@@ -1039,7 +1050,7 @@ export const FilterSelect = ({
   label: string;
   options: string[];
 }) => (
-  <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className="!w-auto min-w-36">
+  <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className="w-auto! min-w-36">
     <option value="">{label}: All</option>
     {options.map((o) => (
       <option key={o}>{o}</option>
@@ -1065,7 +1076,7 @@ export function ProductImage({
   return (
     <div className={cx('relative overflow-hidden bg-soft', className)}>
       {src && !bad ? (
-        <img src={src} alt={alt} onError={() => setBad(true)} className="size-full object-cover" />
+        <img /* eslint-disable-line @next/next/no-img-element -- uploaded data-URL images */ src={src} alt={alt} onError={() => setBad(true)} className="size-full object-cover" />
       ) : (
         <div className="grid size-full place-items-center text-3xl text-muted">
           <I n="image" />
@@ -1115,7 +1126,8 @@ export function Donut({
 }) {
   const total = data.reduce((a, b) => a + b.value, 0) || 1;
   const r = 15.9155;
-  let acc = 0;
+  // Where each slice starts, as a percent of the ring.
+  const starts = data.map((_, i) => data.slice(0, i).reduce((a, b) => a + (b.value / total) * 100, 0));
   return (
     <div className="flex flex-wrap items-center gap-5">
       <svg
@@ -1126,9 +1138,9 @@ export function Donut({
         aria-label={data.map((d) => `${d.label} ${d.value}`).join(', ')}
       >
         <circle cx="21" cy="21" r={r} fill="none" stroke="var(--line)" strokeWidth="5" />
-        {data.map((d) => {
+        {data.map((d, i) => {
           const len = (d.value / total) * 100;
-          const el = (
+          return (
             <circle
               key={d.label}
               cx="21"
@@ -1138,13 +1150,11 @@ export function Donut({
               stroke={d.color}
               strokeWidth="5"
               strokeDasharray={`${Math.max(len - 0.6, 0)} ${100 - len + 0.6}`}
-              strokeDashoffset={25 - acc}
+              strokeDashoffset={25 - starts[i]}
             />
           );
-          acc += len;
-          return el;
         })}
-        <text x="21" y="22.5" textAnchor="middle" className="fill-[var(--fg)] text-[7px] font-bold">
+        <text x="21" y="22.5" textAnchor="middle" className="fill-fg text-[7px] font-bold">
           {total}
         </text>
       </svg>

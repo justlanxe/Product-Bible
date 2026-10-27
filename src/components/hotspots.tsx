@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/lib/store';
+import { useNow } from '@/hooks/useNow';
 import { HOTSPOT_BEHAVIOR, HOTSPOT_VISIBLE, type Hotspot, type Role } from '@/lib/types';
 import {
   Alert,
@@ -148,20 +149,15 @@ export function HotspotViewer({
   watermark?: boolean;
 }) {
   const { user, unlockExpiry } = useStore();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow();
   const role = user!.role;
   const list = hotspots.filter((h) => canSee(h, role));
   const [open, setOpen] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
   const [verify, setVerify] = useState<Hotspot | null>(null);
   const ptr = useRef('mouse');
-  const box = useRef<HTMLDivElement>(null);
   // Protected details need their own OTP; unlocking the product itself does not reveal them.
-  const unlocked = role === 'admin' || unlockExpiry(productId, 'hotspot') > Date.now();
+  const unlocked = role === 'admin' || unlockExpiry(productId, 'hotspot') > now;
 
   useEffect(() => {
     if (!open) return;
@@ -187,7 +183,7 @@ export function HotspotViewer({
 
   return (
     <div className={className}>
-      <div ref={box} className="relative aspect-4/3 w-full">
+      <div className="relative aspect-4/3 w-full" style={{ containerType: 'size' }}>
         <ProductImage src={image} alt={alt} watermark={watermark} className="size-full" />
         {list.map((h) => {
           const idx = hotspots.indexOf(h) + 1;
@@ -210,8 +206,8 @@ export function HotspotViewer({
                 <span
                   className="pointer-events-none absolute border-2 border-brand-2 bg-brand-2/10"
                   style={{
-                    width: `${((box.current?.clientWidth ?? 0) * h.width) / 100}px`,
-                    height: `${((box.current?.clientHeight ?? 0) * h.height) / 100}px`,
+                    width: `${h.width}cqw`,
+                    height: `${h.height}cqh`,
                   }}
                 />
               )}

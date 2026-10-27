@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { homePath, navigate, useStore } from '@/lib/store';
 import { ROLE_LABEL, type Role, type ThemeMode } from '@/lib/types';
 import { LogoMark } from '@/components/LogoMark';
@@ -170,13 +170,18 @@ export function Shell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
-  useEffect(() => setDrawer(false), [path]);
+  // Close the mobile drawer after navigating.
+  const [lastPath, setLastPath] = useState(path);
+  if (lastPath !== path) {
+    setLastPath(path);
+    setDrawer(false);
+  }
   if (!user) return null;
   const pending = otp.filter((r) => r.status === 'Pending').length;
   const items = navFor(user.role, pending);
   const isActive = (to: string) => (to === `/${user.role}` ? path === to : path === to || path.startsWith(to + '/'));
 
-  const Nav = ({ compact }: { compact: boolean }) => (
+  const nav = (compact: boolean) => (
     <nav aria-label="Main navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
       {items.map((it) => (
         <a
@@ -209,7 +214,7 @@ export function Shell({ children }: { children: ReactNode }) {
       ))}
     </nav>
   );
-  const Foot = ({ compact }: { compact: boolean }) => (
+  const foot = (compact: boolean) => (
     <div className="space-y-1 border-t border-white/10 p-3">
       <button
         onClick={() => setConfirmOut(true)}
@@ -251,7 +256,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {!collapsed && (
           <div className="px-6 pt-7 text-xs font-semibold uppercase tracking-widest text-side-fg/60">Workspace</div>
         )}
-        <Nav compact={collapsed} />
+        {nav(collapsed)}
         {!collapsed && (
           <div className="mx-5 mb-6 rounded-lg border border-white/10 p-4 text-xs leading-relaxed text-side-fg">
             <I n="shield-lock" className="mb-2 block text-lg text-brand-2" />
@@ -261,7 +266,7 @@ export function Shell({ children }: { children: ReactNode }) {
             Authorized personnel only.
           </div>
         )}
-        <Foot compact={collapsed} />
+        {foot(collapsed)}
       </aside>
 
       {drawer && (
@@ -274,8 +279,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 <I n="x-lg" className="text-xl" />
               </button>
             </div>
-            <Nav compact={false} />
-            <Foot compact={false} />
+            {nav(false)}
+            {foot(false)}
           </aside>
         </div>
       )}

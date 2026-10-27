@@ -63,7 +63,7 @@ export default function Profile() {
           <div className="mb-6 flex flex-wrap items-center gap-5">
             <div className="relative">
               {photo ? (
-                <img src={photo} alt={`${user.name} profile`} className="size-24 rounded-full object-cover" />
+                <img /* eslint-disable-line @next/next/no-img-element -- uploaded data-URL images */ src={photo} alt={`${user.name} profile`} className="size-24 rounded-full object-cover" />
               ) : (
                 <span className="grid size-24 place-items-center rounded-full bg-brand text-3xl font-bold text-brand-fg">
                   {initials(user.name)}

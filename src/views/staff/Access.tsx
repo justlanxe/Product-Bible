@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { navigate } from '@/lib/store';
 import { Alert, Button, Card, Empty, Field, I, Input, OtpInput, PageHeader, ProductImage, Textarea } from '@/components/ui';
 import { useStaff } from '@/hooks/useStaff';
+import { useNow } from '@/hooks/useNow';
 
 export default function Access({ id, next }: { id: string; next: string }) {
   const s = useStaff();
@@ -13,6 +14,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
   const [okay, setOkay] = useState(false);
   const [reason, setReason] = useState('');
   const [cool, setCool] = useState(0);
+  const now = useNow();
   const target = `/${role}/${next === 'check' ? 'check' : 'product'}/${id}`;
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
   const expired =
     req?.status === 'Approved' &&
     !!req.decidedAt &&
-    Date.now() - new Date(req.decidedAt.replace(' ', 'T')).getTime() >= s.settings.otpExpiryMinutes * 60000;
+    now - new Date(req.decidedAt.replace(' ', 'T')).getTime() >= s.settings.otpExpiryMinutes * 60000;
   const stage = !needsOtp
     ? 'code'
     : !req || req.status === 'Rejected' || req.used || expired

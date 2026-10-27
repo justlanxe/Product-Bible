@@ -432,11 +432,11 @@ export default function ProductForm({ id }: { id?: string }) {
                 return (
                   <label
                     key={k}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm has-[:checked]:border-brand has-[:checked]:bg-tint/40 has-[:disabled]:opacity-50"
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm has-checked:border-brand has-checked:bg-tint/40 has-disabled:opacity-50"
                   >
                     <input
                       type="checkbox"
-                      className="accent-[var(--brand)]"
+                      className="accent-brand"
                       checked={on}
                       onChange={() =>
                         prot({
@@ -518,7 +518,8 @@ export default function ProductForm({ id }: { id?: string }) {
             loading={busy}
             onClick={() => {
               if (!validate(false)) return;
-              isNew ? commit() : setReview(true);
+              if (isNew) commit();
+              else setReview(true);
             }}
           >
             {isNew ? 'Save Product' : 'Save Changes'}

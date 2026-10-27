@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useNow } from '@/hooks/useNow';
 import { navigate } from '@/lib/store';
 import { parseLines } from '@/lib/types';
 import { HotspotViewer } from '@/components/hotspots';
@@ -6,15 +6,24 @@ import { Alert, Badge, Button, Card, CardHead, Empty, I, Mono, PageHeader } from
 import { Info } from '../admin/ProductDetail';
 import { formulation, useStaff } from '@/hooks/useStaff';
 
+function List({ items }: { items: string[] }) {
+  return (
+    <ul className="space-y-1.5 text-sm">
+      {items.map((x, i) => (
+        <li key={i} className="flex gap-2">
+          <I n="dot" className="text-brand" />
+          {x}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function ProductView({ id }: { id: string }) {
   const s = useStaff();
   const { role, products, L, unlockExpiry, state } = s;
   const p = products.find((x) => x.id === id);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
+  const now = useNow();
   if (!p || p.archived)
     return (
       <Card>
@@ -48,21 +57,10 @@ export default function ProductView({ id }: { id: string }) {
     );
 
   const d = role === 'qa' ? p.qa : p.lab;
-  const left = unlockExpiry(p.id) - Date.now();
+  const left = unlockExpiry(p.id) - now;
   const mm = Math.max(0, Math.floor(left / 60000));
   const ss = Math.max(0, Math.floor((left % 60000) / 1000));
   const list = (t: string) => parseLines(t);
-  const List = ({ items }: { items: string[] }) => (
-    <ul className="space-y-1.5 text-sm">
-      {items.map((x, i) => (
-        <li key={i} className="flex gap-2">
-          <I n="dot" className="text-brand" />
-          {x}
-        </li>
-      ))}
-    </ul>
-  );
-
   return (
     <>
       <PageHeader

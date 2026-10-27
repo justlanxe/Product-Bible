@@ -19,7 +19,7 @@ import {
 import type { Product } from '@/lib/types';
 
 export default function Products() {
-  const { products, verifs, setProductArchived, deleteProduct, toast, settings } = useStore();
+  const { products, setProductArchived, deleteProduct, toast, settings } = useStore();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [status, setStatus] = useState('');
@@ -35,7 +35,6 @@ export default function Products() {
       (!status || p.status === status) &&
       (!role || assignShort(p.assignedRole) === role),
   );
-  const hasRecords = (id: string) => verifs.some((v) => v.productId === id);
 
   const cols: Col<Product>[] = [
     {

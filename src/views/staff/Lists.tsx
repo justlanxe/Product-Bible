@@ -117,7 +117,7 @@ function ProductTable({
               <Button
                 variant={protection(p) === 'Locked' ? 'primary' : 'outline'}
                 icon={protection(p) === 'Locked' ? 'key' : 'box-arrow-in-right'}
-                className="!min-h-9 !px-3"
+                className="min-h-9! px-3!"
                 onClick={() => open(p, 'view')}
               >
                 {protection(p) === 'Locked' ? 'Access Product' : 'Open Product'}
@@ -137,13 +137,13 @@ function ProductTable({
             header: 'Action',
             render: (p: Product) => (
               <div className="flex items-center gap-1">
-                <Button variant="outline" icon="eye" className="!min-h-9 !px-3" onClick={() => open(p, 'view')}>
+                <Button variant="outline" icon="eye" className="min-h-9! px-3!" onClick={() => open(p, 'view')}>
                   View
                 </Button>
                 <Button
                   variant="secondary"
                   icon="clipboard-check"
-                  className="!min-h-9 !px-3"
+                  className="min-h-9! px-3!"
                   onClick={() => open(p, 'check')}
                 >
                   {L.check}
@@ -298,7 +298,7 @@ export function History() {
       key: 'a',
       header: 'Action',
       render: (v) => (
-        <Button variant="outline" icon="eye" className="!min-h-9 !px-3" onClick={() => setView(v)}>
+        <Button variant="outline" icon="eye" className="min-h-9! px-3!" onClick={() => setView(v)}>
           View Details
         </Button>
       ),
@@ -341,7 +341,7 @@ export function History() {
           value={date}
           onChange={(e) => setDate(e.target.value)}
           aria-label="Filter by date"
-          className="!w-auto"
+          className="w-auto!"
         />
       </Toolbar>
       <DataTable
@@ -390,7 +390,7 @@ export function History() {
             </dl>
             {view.entries.length > 0 && (
               <div className="overflow-x-auto rounded-lg border border-line">
-                <table className="w-full min-w-[480px] text-left text-sm">
+                <table className="w-full min-w-120 text-left text-sm">
                   <thead className="bg-soft text-xs uppercase text-muted">
                     <tr>
                       <th className="px-3 py-2">Parameter</th>
