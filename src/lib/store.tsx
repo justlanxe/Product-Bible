@@ -1,18 +1,61 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { LogEntry, Notice, OtpRequest, Product, Role, Settings, ThemeMode, User, Verification } from '@/lib/types';
-import { initialLogs, initialNotices, initialOtp, initialProducts, initialSettings, initialUsers, initialVerifications } from '@/services/data';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { LogEntry, Notice, OtpRequest, OtpScope, Product, Role, Settings, ThemeMode, User, Verification } from '@/lib/types';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { defaultSettings } from '@/services/data';
+import * as db from '@/services/db';
+import { supabase as sb } from '@/lib/supabase';
 
 export const now = () => {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
-  return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` };
+  return {
+    date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+    time: `${p(d.getHours())}:${p(d.getMinutes())}`,
+  };
 };
 const stamp = () => {
   const n = now();
   return `${n.date} ${n.time}`;
 };
-let seq = 100;
-const uid = (p: string) => `${p}${++seq}${Date.now().toString(36).slice(-3)}`;
+const uid = (p: string) => `${p}-${crypto.randomUUID()}`;
+
+const NOT_CONFIGURED = 'Supabase is not configured. Add the keys to .env.local and restart the app.';
+
+async function loadAll(c: SupabaseClient) {
+  const [us, pd, ot, vf, lg, nt, st] = await Promise.all([
+    c.from('profiles').select('*').order('created'),
+    c.from('products').select('*').order('created', { ascending: false }),
+    c.from('otp_requests').select('*').order('date', { ascending: false }).order('time', { ascending: false }),
+    c.from('verifications').select('*').order('date', { ascending: false }),
+    c.from('logs').select('*').order('date', { ascending: false }).order('time', { ascending: false }).limit(1000),
+    c.from('notices').select('*').order('when_at', { ascending: false }),
+    c.from('settings').select('*').maybeSingle(),
+  ]);
+  const failed = [us, pd, ot, vf, lg, nt, st].find((r) => r.error);
+  if (failed?.error) throw new Error(failed.error.message);
+  return {
+    users: (us.data ?? []).map(db.toUser),
+    products: (pd.data ?? []).map(db.toProduct),
+    otp: (ot.data ?? []).map(db.toOtp),
+    verifs: (vf.data ?? []).map(db.toVerification),
+    logs: (lg.data ?? []).map(db.toLog),
+    notices: (nt.data ?? []).map(db.toNotice),
+    settings: st.data ? db.toSettings(st.data, defaultSettings) : defaultSettings,
+  };
+}
+
+// Account changes that need the secret key go through the server route.
+async function adminApi(method: 'POST' | 'PATCH' | 'DELETE', body: unknown) {
+  const { data } = await sb!.auth.getSession();
+  const res = await fetch('/api/admin/users', {
+    method,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token ?? ''}` },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error ?? res.statusText);
+  return json;
+}
 
 export type ToastKind = 'success' | 'error' | 'info' | 'warning';
 interface Toast {
@@ -22,6 +65,7 @@ interface Toast {
 }
 
 export const homePath = (r: Role) => `/${r}`;
+const roleName = (r: Role) => (r === 'qa' ? 'QA' : r === 'lab' ? 'Laboratory' : 'Super Admin');
 
 function useHash() {
   const read = () => window.location.hash.replace(/^#/, '') || '/';
@@ -40,26 +84,31 @@ export const navigate = (to: string) => {
 
 function useStoreValue() {
   const path = useHash();
-  const [users, setUsers] = useState<User[]>(initialUsers);
-  const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [otp, setOtp] = useState<OtpRequest[]>(initialOtp);
-  const [verifs, setVerifs] = useState<Verification[]>(initialVerifications);
-  const [logs, setLogs] = useState<LogEntry[]>(initialLogs);
-  const [notices, setNotices] = useState<Notice[]>(initialNotices);
-  const [settings, setSettings] = useState<Settings>(initialSettings);
+  // Records load from Supabase after sign-in.
+  const [ready, setReady] = useState(!sb);
+  const [users, setUsers] = useState<User[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [otp, setOtp] = useState<OtpRequest[]>([]);
+  const [verifs, setVerifs] = useState<Verification[]>([]);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [settings, setSettingsState] = useState<Settings>(defaultSettings);
   const [userId, setUserId] = useState<string | null>(null);
-  const [expiry, setExpiry] = useState(0);
   const [unlocks, setUnlocks] = useState<Record<string, number>>({});
   const [fails, setFails] = useState<Record<string, number>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [loginNotice, setLoginNotice] = useState<{ kind: ToastKind; msg: string } | null>(null);
+  const [loginNotice, setLoginNotice] = useState<{
+    kind: ToastKind;
+    msg: string;
+  } | null>(null);
   const [theme, setThemeState] = useState<ThemeMode>(() => (localStorage.getItem('opc-theme') as ThemeMode) || 'system');
 
   const user = users.find((x) => x.id === userId) ?? null;
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && mq.matches));
+    const apply = () =>
+      document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && mq.matches));
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
@@ -76,92 +125,396 @@ function useStoreValue() {
   }, []);
   const dismissToast = (id: number) => setToasts((t) => t.filter((x) => x.id !== id));
 
-  const log = useCallback((e: Omit<LogEntry, 'id' | 'date' | 'time'>) => {
-    setLogs((l) => [{ id: uid('l'), ...now(), ...e }, ...l]);
-  }, []);
-  const notify = useCallback((to: string, title: string, desc: string, icon: string) => {
-    setNotices((n) => [{ id: uid('n'), to, title, desc, when: stamp(), read: false, icon }, ...n]);
-  }, []);
+  // Saves a change to Supabase in the background; a no-op on mock data.
+  const write = useCallback(
+    (what: string, q: (c: SupabaseClient) => PromiseLike<{ error: { message: string } | null }>) => {
+      if (!sb) return;
+      Promise.resolve(q(sb)).then(({ error }) => {
+        if (error) toast('error', `${what} was not saved: ${error.message}`);
+      });
+    },
+    [toast],
+  );
+
+  const log = useCallback(
+    (e: Omit<LogEntry, 'id' | 'date' | 'time'>) => {
+      const entry: LogEntry = { id: uid('l'), ...now(), ...e };
+      setLogs((l) => [entry, ...l]);
+      write('Activity log', (c) => c.from('logs').insert(db.fromLog(entry)));
+    },
+    [write],
+  );
+  const notify = useCallback(
+    (to: string, title: string, desc: string, icon: string) => {
+      const n: Notice = { id: uid('n'), to, title, desc, when: stamp(), read: false, icon };
+      setNotices((ns) => [n, ...ns]);
+      write('Notification', (c) => c.from('notices').insert(db.fromNotice(n)));
+    },
+    [write],
+  );
   const actor = (): { user: string; role: Role } => ({ user: user?.name ?? 'Unknown', role: user?.role ?? 'admin' });
 
+  const setSettings = (s: Settings) => {
+    setSettingsState(s);
+    write('Settings', (c) => c.from('settings').upsert({ id: 1, data: s }));
+  };
+
   // ---- auth ----
-  const login = (username: string, password: string): string | null => {
-    const found = users.find((x) => x.username.toLowerCase() === username.trim().toLowerCase() || x.email.toLowerCase() === username.trim().toLowerCase());
-    if (!found || found.archived || found.password !== password) {
-      if (found && found.password !== password) log({ user: found.name, role: found.role, action: 'Login Failed', module: 'Authentication', description: `${found.name} entered an incorrect password.`, status: 'Failed' });
-      return found && found.password !== password ? 'Incorrect password.' : 'We could not find an account with those details.';
-    }
-    if (!found.active) return 'This account has been deactivated. Please contact your administrator.';
-    setUsers((us) => us.map((x) => (x.id === found.id ? { ...x, lastLogin: stamp() } : x)));
+  const beginSession = (found: User) => {
     setUserId(found.id);
-    setExpiry(Date.now() + settings.sessionMinutes * 60000);
     setLoginNotice(null);
-    setLogs((l) => [{ id: uid('l'), ...now(), user: found.name, role: found.role, action: 'Login', module: 'Authentication', description: `${found.name} signed in.`, status: 'Success' }, ...l]);
+  };
+  const signedIn = (found: User) => {
+    const lastLogin = stamp();
+    setUsers((us) => us.map((x) => (x.id === found.id ? { ...x, lastLogin } : x)));
+    write('Last login', (c) => c.from('profiles').update({ last_login: lastLogin }).eq('id', found.id));
+    log({
+      user: found.name,
+      role: found.role,
+      action: 'Login',
+      module: 'Authentication',
+      description: `${found.name} signed in.`,
+      status: 'Success',
+    });
     navigate(homePath(found.role));
+  };
+  // Loads everything the signed-in user may see. Returns an error message, or null.
+  const loadSession = async (c: SupabaseClient, id: string): Promise<User | string> => {
+    try {
+      const d = await loadAll(c);
+      const found = d.users.find((x) => x.id === id);
+      if (!found || found.archived) return 'We could not find an account with those details.';
+      if (!found.active) return 'This account has been deactivated. Please contact your administrator.';
+      setUsers(d.users);
+      setProducts(d.products);
+      setOtp(d.otp);
+      setVerifs(d.verifs);
+      setLogs(d.logs);
+      setNotices(d.notices);
+      setSettingsState(d.settings);
+      return found;
+    } catch (e) {
+      return `Could not load data from Supabase: ${(e as Error).message}`;
+    }
+  };
+
+  // Keep a signed-in user signed in across page reloads.
+  useEffect(() => {
+    if (!sb) return;
+    const c = sb;
+    // Settings (names, categories…) are readable before sign-in and update live for everyone.
+    c.from('settings')
+      .select('*')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) setSettingsState(db.toSettings(data, defaultSettings));
+      });
+    const channel = c
+      .channel('settings')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (e) => {
+        if (e.eventType !== 'DELETE') setSettingsState(db.toSettings(e.new, defaultSettings));
+      })
+      .subscribe();
+    c.auth.getSession().then(async ({ data }) => {
+      if (data.session) {
+        const r = await loadSession(c, data.session.user.id);
+        if (typeof r === 'string') await c.auth.signOut();
+        else beginSession(r);
+      }
+      setReady(true);
+    });
+    return () => {
+      c.removeChannel(channel);
+    };
+  }, []);
+
+  // If this tab's Supabase login ever changes to another account, reload so the screen
+  // matches the account the database sees (otherwise its writes are refused).
+  useEffect(() => {
+    if (!sb || !userId) return;
+    const { data } = sb.auth.onAuthStateChange((_event, session) => {
+      if (session && session.user.id !== userId) window.location.reload();
+    });
+    return () => data.subscription.unsubscribe();
+  }, [userId]);
+
+  const knownNotices = useRef(new Set<string>());
+  useEffect(() => {
+    knownNotices.current = new Set(notices.map((n) => n.id));
+  }, [notices]);
+
+  // Live updates: apply other users' changes as they happen (e.g. a QA user's OTP request
+  // reaching the Super Admin, and the approval notice reaching the QA user).
+  useEffect(() => {
+    if (!sb || !userId) return;
+    const c = sb;
+    type Change = {
+      eventType: 'INSERT' | 'UPDATE' | 'DELETE';
+      new: Record<string, unknown>;
+      old: Record<string, unknown>;
+    };
+    const apply =
+      <T extends { id: string }>(set: (f: (xs: T[]) => T[]) => void, to: (r: Record<string, unknown>) => T) =>
+      (e: Change) => {
+        if (e.eventType === 'DELETE') return set((xs) => xs.filter((x) => x.id !== e.old.id));
+        const row = to(e.new);
+        set((xs) => (xs.some((x) => x.id === row.id) ? xs.map((x) => (x.id === row.id ? row : x)) : [row, ...xs]));
+      };
+    const onNotice = apply(setNotices, db.toNotice);
+    const channel = c
+      .channel(`live-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'otp_requests' }, apply(setOtp, db.toOtp))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, apply(setProducts, db.toProduct))
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'verifications' },
+        apply(setVerifs, db.toVerification),
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, apply(setUsers, db.toUser))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'logs' }, apply(setLogs, db.toLog))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, (e: Change) => {
+        // Pop up notices sent by someone else; our own are already in the list.
+        if (e.eventType === 'INSERT' && !knownNotices.current.has(e.new.id as string))
+          toast('info', `${e.new.title}: ${e.new.descr}`);
+        onNotice(e);
+      })
+      .subscribe();
+    return () => {
+      c.removeChannel(channel);
+    };
+  }, [userId, toast]);
+
+  const login = async (username: string, password: string): Promise<string | null> => {
+    if (!sb) return NOT_CONFIGURED;
+    const { data: rows, error } = await sb.rpc('login_email', { identifier: username });
+    if (error) return `Could not reach Supabase: ${error.message}`;
+    const acct = (rows as { email: string; name: string; role: Role; active: boolean }[] | null)?.[0];
+    if (!acct) return 'We could not find an account with those details.';
+    if (!acct.active) return 'This account has been deactivated. Please contact your administrator.';
+    const { data, error: authError } = await sb.auth.signInWithPassword({ email: acct.email, password });
+    if (authError || !data.user) {
+      log({
+        user: acct.name,
+        role: acct.role,
+        action: 'Login Failed',
+        module: 'Authentication',
+        description: `${acct.name} entered an incorrect password.`,
+        status: 'Failed',
+      });
+      return 'Incorrect password.';
+    }
+    const r = await loadSession(sb, data.user.id);
+    if (typeof r === 'string') {
+      await sb.auth.signOut();
+      return r;
+    }
+    beginSession(r);
+    signedIn(r);
     return null;
   };
   const logout = (reason?: { kind: ToastKind; msg: string }) => {
-    if (user) log({ ...actor(), action: 'Logout', module: 'Authentication', description: reason ? reason.msg : `${user.name} signed out.`, status: reason?.kind === 'error' ? 'Warning' : 'Success' });
+    if (user)
+      log({
+        ...actor(),
+        action: 'Logout',
+        module: 'Authentication',
+        description: reason ? reason.msg : `${user.name} signed out.`,
+        status: reason?.kind === 'error' ? 'Warning' : 'Success',
+      });
     setUserId(null);
     setUnlocks({});
     setFails({});
     setLoginNotice(reason ?? null);
+    sb?.auth.signOut();
+    setUsers([]);
+    setProducts([]);
+    setOtp([]);
+    setVerifs([]);
+    setLogs([]);
+    setNotices([]);
     navigate('/');
   };
-  const extendSession = () => setExpiry(Date.now() + settings.sessionMinutes * 60000);
+  // Returns an error message, or null when the password was changed.
+  const changePassword = async (current: string, next: string): Promise<string | null> => {
+    if (!user) return 'Not signed in.';
+    if (!sb) return NOT_CONFIGURED;
+    const { data } = await sb.auth.getUser();
+    const { error } = await sb.auth.signInWithPassword({ email: data.user?.email ?? '', password: current });
+    if (error) return 'Incorrect password.';
+    const { error: e2 } = await sb.auth.updateUser({ password: next });
+    return e2 ? e2.message : null;
+  };
 
   // ---- products ----
   const saveProduct = (p: Product, isNew: boolean) => {
     setProducts((ps) => (isNew ? [p, ...ps] : ps.map((x) => (x.id === p.id ? p : x))));
-    log({ ...actor(), action: isNew ? 'Create' : 'Update', module: 'Products', description: `Super Admin ${isNew ? 'created' : 'updated'} ${p.name}.`, status: 'Success' });
-    const targets = p.assignedUser ? [p.assignedUser] : users.filter((x) => x.active && !x.archived && (p.assignedRole === 'both' ? x.role !== 'admin' : x.role === p.assignedRole)).map((x) => x.id);
-    if (settings.nAssign) targets.forEach((t) => notify(t, isNew ? 'Product assigned' : 'Product updated', `${p.name} (${p.code}) ${isNew ? 'was assigned to you.' : 'was updated.'}`, 'bi-box-seam'));
+    write('Product', (c) => c.from('products').upsert(db.fromProduct(p)));
+    log({
+      ...actor(),
+      action: isNew ? 'Create' : 'Update',
+      module: 'Products',
+      description: `Super Admin ${isNew ? 'created' : 'updated'} ${p.name}.`,
+      status: 'Success',
+    });
+    const targets = p.assignedUser
+      ? [p.assignedUser]
+      : users
+          .filter(
+            (x) =>
+              x.active && !x.archived && (p.assignedRole === 'both' ? x.role !== 'admin' : x.role === p.assignedRole),
+          )
+          .map((x) => x.id);
+    if (settings.nAssign)
+      targets.forEach((t) =>
+        notify(
+          t,
+          isNew ? 'Product assigned' : 'Product updated',
+          `${p.name} (${p.code}) ${isNew ? 'was assigned to you.' : 'was updated.'}`,
+          'bi-box-seam',
+        ),
+      );
   };
   const setProductArchived = (id: string, archived: boolean) => {
     const p = products.find((x) => x.id === id);
     setProducts((ps) => ps.map((x) => (x.id === id ? { ...x, archived } : x)));
-    if (p) log({ ...actor(), action: archived ? 'Archive' : 'Restore', module: 'Archive', description: `Super Admin ${archived ? 'archived' : 'restored'} ${p.name}.`, status: 'Warning' });
+    write('Product', (c) => c.from('products').update({ archived }).eq('id', id));
+    if (p)
+      log({
+        ...actor(),
+        action: archived ? 'Archive' : 'Restore',
+        module: 'Archive',
+        description: `Super Admin ${archived ? 'archived' : 'restored'} ${p.name}.`,
+        status: 'Warning',
+      });
   };
   const deleteProduct = (id: string) => {
     const p = products.find((x) => x.id === id);
     setProducts((ps) => ps.filter((x) => x.id !== id));
-    if (p) log({ ...actor(), action: 'Delete', module: 'Products', description: `Super Admin permanently deleted ${p.name}.`, status: 'Warning' });
+    write('Product deletion', (c) => c.from('products').delete().eq('id', id));
+    if (p)
+      log({
+        ...actor(),
+        action: 'Delete',
+        module: 'Products',
+        description: `Super Admin permanently deleted ${p.name}.`,
+        status: 'Warning',
+      });
   };
 
   // ---- users ----
+  // On Supabase, a failed account call undoes the local change.
+  const accountCall = (call: Promise<unknown>, before: User[]) =>
+    call.catch((e: Error) => {
+      setUsers(before);
+      toast('error', `Account change failed: ${e.message}`);
+    });
+
   const saveUser = (u: User, isNew: boolean) => {
+    const before = users;
     setUsers((us) => (isNew ? [...us, u] : us.map((x) => (x.id === u.id ? u : x))));
-    log({ ...actor(), action: isNew ? 'Create' : 'Update', module: 'Accounts', description: `Super Admin ${isNew ? 'created' : 'updated'} account ${u.username}.`, status: 'Success' });
+    if (sb)
+      accountCall(
+        isNew
+          ? adminApi('POST', { user: u }).then(({ user: created }: { user: User }) =>
+              setUsers((us) => us.map((x) => (x.id === u.id ? created : x))),
+            )
+          : adminApi('PATCH', { id: u.id, patch: { ...u, id: undefined, password: undefined } }),
+        before,
+      );
+    log({
+      ...actor(),
+      action: isNew ? 'Create' : 'Update',
+      module: 'Accounts',
+      description: `Super Admin ${isNew ? 'created' : 'updated'} account ${u.username}.`,
+      status: 'Success',
+    });
   };
   const patchUser = (id: string, patch: Partial<User>, action: string) => {
     const u = users.find((x) => x.id === id);
-    setUsers((us) => us.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-    if (u) log({ ...actor(), action, module: 'Accounts', description: `Super Admin ${({ Reset: 'reset the password of', Activate: 'activated', Deactivate: 'deactivated', Archive: 'archived', Restore: 'restored' } as Record<string, string>)[action] ?? action.toLowerCase()} account ${u.username}.`, status: 'Warning' });
+    const before = users;
+    // On Supabase the password lives in Auth only, never in the local user list.
+    setUsers((us) => us.map((x) => (x.id === id ? { ...x, ...patch, password: '' } : x)));
+    if (sb) accountCall(adminApi('PATCH', { id, patch }), before);
+    if (u)
+      log({
+        ...actor(),
+        action,
+        module: 'Accounts',
+        description: `Super Admin ${({ Reset: 'reset the password of', Activate: 'activated', Deactivate: 'deactivated', Archive: 'archived', Restore: 'restored' } as Record<string, string>)[action] ?? action.toLowerCase()} account ${u.username}.`,
+        status: 'Warning',
+      });
   };
   const deleteUser = (id: string) => {
     const u = users.find((x) => x.id === id);
+    const before = users;
     setUsers((us) => us.filter((x) => x.id !== id));
-    if (u) log({ ...actor(), action: 'Delete', module: 'Accounts', description: `Super Admin permanently deleted account ${u.username}.`, status: 'Warning' });
+    if (sb) accountCall(adminApi('DELETE', { id }), before);
+    if (u)
+      log({
+        ...actor(),
+        action: 'Delete',
+        module: 'Accounts',
+        description: `Super Admin permanently deleted account ${u.username}.`,
+        status: 'Warning',
+      });
   };
   const updateProfile = (patch: Partial<User>) => {
     if (!user) return;
     setUsers((us) => us.map((x) => (x.id === user.id ? { ...x, ...patch } : x)));
+    const row = db.fromUser({ ...user, ...patch });
+    write('Profile', (c) =>
+      c.from('profiles').update({ name: row.name, email: row.email, phone: row.phone }).eq('id', user.id),
+    );
   };
 
   // ---- protection ----
-  const unlockKey = (pid: string) => `${userId}:${pid}`;
-  const unlockExpiry = (pid: string) => unlocks[unlockKey(pid)] ?? 0;
-  const canAccess = (p: Product) => !user || user.role === 'admin' || !p.protect.enabled || unlockExpiry(p.id) > Date.now();
-  const myRequest = (pid: string) => otp.find((r) => r.userId === userId && r.productId === pid && !r.used && r.status !== 'Rejected') ?? otp.find((r) => r.userId === userId && r.productId === pid);
+  // Product access and protected hotspot details are unlocked separately, each by its own OTP.
+  const unlockKey = (pid: string, scope: OtpScope = 'product') =>
+    scope === 'product' ? `${userId}:${pid}` : `${userId}:${pid}:${scope}`;
+  const unlockExpiry = (pid: string, scope: OtpScope = 'product') => unlocks[unlockKey(pid, scope)] ?? 0;
+  const inScope = (r: OtpRequest, scope: OtpScope) => (r.scope ?? 'product') === scope;
+  const canAccess = (p: Product) =>
+    !!user &&
+    (user.role === 'admin' ||
+      ((p.assignedRole === 'both' || p.assignedRole === user.role) &&
+        (!p.assignedUser || p.assignedUser === user.id) &&
+        (!p.protect.enabled || unlockExpiry(p.id) > Date.now())));
+  const myRequest = (pid: string, scope: OtpScope = 'product') => {
+    const mine = otp.filter((r) => r.userId === userId && r.productId === pid && inScope(r, scope));
+    return mine.find((r) => !r.used && r.status !== 'Rejected') ?? mine[0];
+  };
 
-  const requestOtp = (pid: string) => {
+  const requestOtp = (pid: string, reason = '', scope: OtpScope = 'product') => {
     if (!user) return;
     const p = products.find((x) => x.id === pid);
     if (!p) return;
-    const n = now();
-    setOtp((o) => [{ id: uid('r'), userId: user.id, productId: pid, ...n, status: 'Pending' }, ...o]);
-    log({ ...actor(), action: 'OTP Request', module: 'Security', description: `${user.name} requested access to ${p.name}.`, status: 'Warning' });
-    if (settings.nOtp) notify('admin', 'New OTP request', `${user.name} requested access to ${p.code}.`, 'bi-key');
+    if (otp.some((r) => r.userId === user.id && r.productId === pid && inScope(r, scope) && r.status === 'Pending'))
+      return;
+    const req: OtpRequest = {
+      id: uid('r'),
+      userId: user.id,
+      productId: pid,
+      ...now(),
+      reason: reason || (scope === 'hotspot' ? 'View protected hotspot details' : ''),
+      scope,
+      status: 'Pending',
+    };
+    setOtp((o) => [req, ...o]);
+    write('Access request', (c) => c.from('otp_requests').insert(db.fromOtp(req)));
+    log({
+      ...actor(),
+      action: 'OTP Request',
+      module: 'Security',
+      description: `${user.name} requested access to ${scope === 'hotspot' ? 'protected hotspot details of ' : ''}${p.name}.`,
+      status: 'Warning',
+    });
+    if (settings.nOtp)
+      notify(
+        'admin',
+        'New OTP request',
+        `${user.name} (${roleName(user.role)}) requested access to ${scope === 'hotspot' ? 'protected hotspot details of ' : ''}${p.code}.`,
+        'bi-key',
+      );
     toast('info', 'Request sent. A Super Admin will review it shortly.');
   };
   const decideOtp = (id: string, approve: boolean) => {
@@ -169,65 +522,205 @@ function useStoreValue() {
     if (!r) return;
     const p = products.find((x) => x.id === r.productId);
     const code = approve ? String(Math.floor(100000 + Math.random() * 900000)) : undefined;
-    setOtp((o) => o.map((x) => (x.id === id ? { ...x, status: approve ? 'Approved' : 'Rejected', code, decidedAt: stamp() } : x)));
+    const decided = { status: approve ? 'Approved' : 'Rejected', code, decidedAt: stamp() } as const;
+    setOtp((o) => o.map((x) => (x.id === id ? { ...x, ...decided } : x)));
+    write('OTP decision', (c) =>
+      c
+        .from('otp_requests')
+        .update({ status: decided.status, code: code ?? null, decided_at: decided.decidedAt })
+        .eq('id', id),
+    );
     const who = users.find((x) => x.id === r.userId);
-    log({ ...actor(), action: approve ? 'Approve' : 'Reject', module: 'OTP Approvals', description: `Super Admin ${approve ? 'approved' : 'rejected'} OTP request from ${who?.name} for ${p?.name}.`, status: approve ? 'Success' : 'Failed' });
-    notify(r.userId, approve ? 'OTP approved' : 'OTP rejected', approve ? `Access to ${p?.code} approved. Your one-time code is ${code}.` : `Your request for ${p?.code} was rejected.`, approve ? 'bi-unlock' : 'bi-x-circle');
-    toast(approve ? 'success' : 'info', approve ? 'Request approved. A one-time code was sent to the user.' : 'Request rejected.');
+    log({
+      ...actor(),
+      action: approve ? 'Approve' : 'Reject',
+      module: 'OTP Approvals',
+      description: `Super Admin ${approve ? 'approved' : 'rejected'} OTP request from ${who?.name} for ${p?.name}.`,
+      status: approve ? 'Success' : 'Failed',
+    });
+    const what = r.scope === 'hotspot' ? `protected hotspot details of ${p?.code}` : p?.code;
+    notify(
+      r.userId,
+      approve ? 'OTP approved' : 'OTP rejected',
+      approve
+        ? `Access to ${what} approved. Your one-time code is ${code}.`
+        : `Your request for ${what} was rejected.`,
+      approve ? 'bi-unlock' : 'bi-x-circle',
+    );
+    toast(
+      approve ? 'success' : 'info',
+      approve ? 'Request approved. A one-time code was sent to the user.' : 'Request rejected.',
+    );
   };
-  const resendOtp = (pid: string) => {
-    const r = otp.find((x) => x.userId === userId && x.productId === pid && x.status === 'Approved' && !x.used);
+  const resendOtp = (pid: string, scope: OtpScope = 'product') => {
+    const r = otp.find(
+      (x) => x.userId === userId && x.productId === pid && inScope(x, scope) && x.status === 'Approved' && !x.used,
+    );
     const p = products.find((x) => x.id === pid);
     if (r && p && user) notify(user.id, 'OTP re-sent', `Your one-time code for ${p.code} is ${r.code}.`, 'bi-key');
     toast('info', 'A new copy of your code was sent to your notifications.');
   };
-  const verifyOtp = (pid: string, code: string): { ok: boolean; left: number; lockedOut: boolean } => {
+  const verifyOtp = (
+    pid: string,
+    code: string,
+    scope: OtpScope = 'product',
+  ): {
+    ok: boolean;
+    left: number;
+    lockedOut: boolean;
+  } => {
     const p = products.find((x) => x.id === pid);
     if (!p || !user) return { ok: false, left: 0, lockedOut: false };
-    const max = p.protect.maxAttempts || settings.otpAttempts;
-    const req = otp.find((r) => r.userId === user.id && r.productId === pid && r.status === 'Approved' && !r.used && r.code === code);
-    const accessOk = !p.protect.otp && code === p.protect.accessCode;
+    const max = 3;
+    const req = otp.find(
+      (r) =>
+        r.userId === user.id &&
+        r.productId === pid &&
+        inScope(r, scope) &&
+        r.status === 'Approved' &&
+        !r.used &&
+        r.code === code &&
+        !!r.decidedAt &&
+        Date.now() - new Date(r.decidedAt.replace(' ', 'T')).getTime() < settings.otpExpiryMinutes * 60000,
+    );
+    // The product's static access code only opens the product, never protected hotspot details.
+    const accessOk = scope === 'product' && !p.protect.otp && code === p.protect.accessCode;
     if (req || accessOk) {
-      if (req) setOtp((o) => o.map((x) => (x.id === req.id ? { ...x, used: true } : x)));
-      setUnlocks((u) => ({ ...u, [unlockKey(pid)]: Date.now() + 3600000 }));
+      if (req) {
+        setOtp((o) => o.map((x) => (x.id === req.id ? { ...x, used: true } : x)));
+        write('OTP use', (c) => c.from('otp_requests').update({ used: true }).eq('id', req.id));
+      }
+      setUnlocks((u) => ({ ...u, [unlockKey(pid, scope)]: Date.now() + 3600000 }));
       setFails((f) => ({ ...f, [pid]: 0 }));
-      log({ ...actor(), action: 'OTP Verified', module: 'Security', description: `${user.name} verified OTP and unlocked ${p.name}.`, status: 'Success' });
+      log({
+        ...actor(),
+        action: 'OTP Verified',
+        module: 'Security',
+        description: `${user.name} verified OTP and unlocked ${scope === 'hotspot' ? 'protected hotspot details of ' : ''}${p.name}.`,
+        status: 'Success',
+      });
       return { ok: true, left: max, lockedOut: false };
     }
     const n = (fails[pid] ?? 0) + 1;
     setFails((f) => ({ ...f, [pid]: n }));
-    log({ ...actor(), action: 'OTP Failed', module: 'Security', description: `User failed OTP verification for ${p.name}.`, status: 'Failed' });
+    log({
+      ...actor(),
+      action: 'OTP Failed',
+      module: 'Security',
+      description: `User failed OTP verification for ${p.name}.`,
+      status: 'Failed',
+    });
     if (n >= max) {
-      if (settings.nOtp) notify('admin', 'OTP lockout', `${user.name} was logged out after ${max} failed OTP attempts on ${p.code}.`, 'bi-shield-exclamation');
-      logout({ kind: 'error', msg: `Maximum OTP attempts reached. You have been logged out for security.` });
+      if (settings.nOtp)
+        notify(
+          'admin',
+          'OTP lockout',
+          `${user.name} (${roleName(user.role)}) was logged out after ${max} failed OTP attempts on ${p.code}.`,
+          'bi-shield-exclamation',
+        );
+      logout({
+        kind: 'error',
+        msg: `Maximum OTP attempts reached. You have been logged out for security.`,
+      });
       return { ok: false, left: 0, lockedOut: true };
     }
     return { ok: false, left: max - n, lockedOut: false };
   };
-  const attemptsLeft = (pid: string) => (products.find((x) => x.id === pid)?.protect.maxAttempts ?? settings.otpAttempts) - (fails[pid] ?? 0);
+  const attemptsLeft = (pid: string) =>
+    (products.find((x) => x.id === pid)?.protect.maxAttempts ?? settings.otpAttempts) - (fails[pid] ?? 0);
 
   // ---- verification ----
   const saveVerification = (v: Verification) => {
     setVerifs((vs) => (vs.some((x) => x.id === v.id) ? vs.map((x) => (x.id === v.id ? v : x)) : [v, ...vs]));
+    write('Verification', (c) => c.from('verifications').upsert(db.fromVerification(v)));
     const p = products.find((x) => x.id === v.productId);
     if (v.status === 'Submitted') {
-      log({ ...actor(), action: v.role === 'qa' ? 'Verify' : 'Submit', module: 'Verification', description: v.role === 'qa' ? `QA user verified ${p?.name}.` : `Laboratory user submitted formulation result for ${p?.name}.`, status: v.result === 'Passed' ? 'Success' : v.result === 'Failed' ? 'Failed' : 'Warning' });
-      if (settings.nVerify) notify('admin', 'Verification completed', `${user?.name} submitted a ${v.result.toLowerCase()} result for ${p?.code}.`, 'bi-clipboard-check');
+      log({
+        ...actor(),
+        action: v.role === 'qa' ? 'Verify' : 'Submit',
+        module: 'Verification',
+        description:
+          v.role === 'qa'
+            ? `QA user verified ${p?.name}.`
+            : `Laboratory user submitted formulation result for ${p?.name}.`,
+        status: v.result === 'Passed' ? 'Success' : v.result === 'Failed' ? 'Failed' : 'Warning',
+      });
+      if (settings.nVerify)
+        notify(
+          'admin',
+          'Verification completed',
+          `${user?.name} (${roleName(v.role)}) submitted a ${v.result.toLowerCase()} result for ${p?.code}.`,
+          'bi-clipboard-check',
+        );
     }
   };
-  const setVerifArchived = (id: string, archived: boolean) => setVerifs((vs) => vs.map((x) => (x.id === id ? { ...x, archived } : x)));
-  const deleteVerif = (id: string) => setVerifs((vs) => vs.filter((x) => x.id !== id));
+  const setVerifArchived = (id: string, archived: boolean) => {
+    setVerifs((vs) => vs.map((x) => (x.id === id ? { ...x, archived } : x)));
+    write('Verification', (c) => c.from('verifications').update({ archived }).eq('id', id));
+  };
+  const deleteVerif = (id: string) => {
+    setVerifs((vs) => vs.filter((x) => x.id !== id));
+    write('Verification deletion', (c) => c.from('verifications').delete().eq('id', id));
+  };
 
-  const markRead = (id?: string) => setNotices((n) => n.map((x) => (!id || x.id === id ? { ...x, read: true } : x)));
   const myNotices = notices.filter((n) => user && (n.to === user.id || (user.role === 'admin' && n.to === 'admin')));
+  const markRead = (id?: string) => {
+    const ids = myNotices.filter((x) => !x.read && (!id || x.id === id)).map((x) => x.id);
+    setNotices((n) => n.map((x) => (ids.includes(x.id) ? { ...x, read: true } : x)));
+    if (ids.length) write('Notification', (c) => c.from('notices').update({ read: true }).in('id', ids));
+  };
+  // Deletes this user's notifications (for admins, also the shared admin ones).
+  const clearNotices = () => {
+    const ids = myNotices.map((x) => x.id);
+    if (!ids.length) return;
+    setNotices((n) => n.filter((x) => !ids.includes(x.id)));
+    write('Clearing notifications', (c) => c.from('notices').delete().in('id', ids));
+  };
 
   return {
-    path, user, users, products, otp, verifs, logs, notices: myNotices, settings, setSettings, theme, setTheme, expiry,
-    toasts, dismissToast, toast, loginNotice, setLoginNotice,
-    login, logout, extendSession, log, notify,
-    saveProduct, setProductArchived, deleteProduct, saveUser, patchUser, deleteUser, updateProfile,
-    canAccess, unlockExpiry, myRequest, requestOtp, decideOtp, resendOtp, verifyOtp, attemptsLeft,
-    saveVerification, setVerifArchived, deleteVerif, markRead,
+    ready,
+    path,
+    user,
+    users,
+    products,
+    otp,
+    verifs,
+    logs,
+    notices: myNotices,
+    settings,
+    setSettings,
+    theme,
+    setTheme,
+    toasts,
+    dismissToast,
+    toast,
+    loginNotice,
+    setLoginNotice,
+    login,
+    logout,
+    changePassword,
+    log,
+    notify,
+    saveProduct,
+    setProductArchived,
+    deleteProduct,
+    saveUser,
+    patchUser,
+    deleteUser,
+    updateProfile,
+    canAccess,
+    unlockExpiry,
+    myRequest,
+    requestOtp,
+    decideOtp,
+    resendOtp,
+    verifyOtp,
+    attemptsLeft,
+    saveVerification,
+    setVerifArchived,
+    deleteVerif,
+    markRead,
+    clearNotices,
   };
 }
 

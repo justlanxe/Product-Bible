@@ -4,15 +4,13 @@ import { Shell, NotAuthorized } from '@/layouts/layout';
 import { ToastHost } from '@/components/ui';
 import Login from '@/views/Login';
 import Profile from '@/views/Profile';
+import Settings from '@/views/admin/Settings';
 import AdminDashboard from '@/views/admin/Dashboard';
 import Products from '@/views/admin/Products';
 import ProductForm from '@/views/admin/ProductForm';
 import ProductDetail from '@/views/admin/ProductDetail';
 import Accounts from '@/views/admin/Accounts';
 import OtpApprovals from '@/views/admin/OtpApprovals';
-import Logs from '@/views/admin/Logs';
-import Archive from '@/views/admin/Archive';
-import Settings from '@/views/admin/Settings';
 import StaffDashboard from '@/views/staff/Dashboard';
 import { StaffProducts, CheckIndex, ProtectedList, History } from '@/views/staff/Lists';
 import Access from '@/views/staff/Access';
@@ -20,7 +18,7 @@ import ProductView from '@/views/staff/ProductView';
 import Check from '@/views/staff/Check';
 
 function Router() {
-  const { user, path, log } = useStore();
+  const { ready, user, path, log } = useStore();
   const [clean, query = ''] = path.split('?');
   const seg = clean.split('/').filter(Boolean);
   const [root, page, arg, arg2] = seg;
@@ -30,24 +28,45 @@ function Router() {
     if (user && !root) window.location.hash = homePath(user.role);
   }, [user, root]);
   useEffect(() => {
-    if (wrong) log({ user: user!.name, role: user!.role, action: 'Unauthorized Access', module: 'Security', description: `${user!.name} tried to open /${seg.join('/')}.`, status: 'Failed' });
+    if (wrong)
+      log({
+        user: user!.name,
+        role: user!.role,
+        action: 'Unauthorized Access',
+        module: 'Security',
+        description: `${user!.name} tried to open /${seg.join('/')}.`,
+        status: 'Failed',
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wrong, clean]);
 
+  if (!ready) return null;
   if (!user) return <Login />;
   if (!root) return null;
-  if (wrong) return <Shell><NotAuthorized /></Shell>;
+  if (wrong)
+    return (
+      <Shell>
+        <NotAuthorized />
+      </Shell>
+    );
 
   const next = new URLSearchParams(query).get('next') ?? 'view';
   let view: React.ReactNode = <NotAuthorized />;
 
   if (root === 'admin') {
     if (!page) view = <AdminDashboard />;
-    else if (page === 'products') view = !arg ? <Products /> : arg === 'new' ? <ProductForm /> : arg2 === 'edit' ? <ProductForm id={arg} /> : <ProductDetail id={arg} />;
+    else if (page === 'products')
+      view = !arg ? (
+        <Products />
+      ) : arg === 'new' ? (
+        <ProductForm />
+      ) : arg2 === 'edit' ? (
+        <ProductForm id={arg} />
+      ) : (
+        <ProductDetail id={arg} />
+      );
     else if (page === 'accounts') view = <Accounts />;
     else if (page === 'otp') view = <OtpApprovals />;
-    else if (page === 'logs') view = <Logs />;
-    else if (page === 'archive') view = <Archive />;
     else if (page === 'settings') view = <Settings />;
     else if (page === 'profile') view = <Profile />;
   } else {

@@ -2,9 +2,10 @@ export type Role = 'admin' | 'qa' | 'lab';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ProductStatus = 'Active' | 'Inactive' | 'Pending' | 'Draft';
 export type Verdict = 'Passed' | 'Failed' | 'Needs Revision';
+export type OtpScope = 'product' | 'hotspot';
 
 export const ROLE_LABEL: Record<Role, string> = {
-  admin: 'Super Admin',
+  admin: 'SuperAdmin',
   qa: 'Quality / Check Assurance',
   lab: 'Laboratory',
 };
@@ -33,7 +34,13 @@ export interface Product {
   archived: boolean;
   created: string;
   updated: string;
-  qa: { description: string; specs: string; parameters: string; inspection: string; remarks: string };
+  qa: {
+    description: string;
+    specs: string;
+    parameters: string;
+    inspection: string;
+    remarks: string;
+  };
   lab: {
     description: string;
     formulation: string;
@@ -45,7 +52,13 @@ export interface Product {
   assignedRole: 'qa' | 'lab' | 'both';
   assignedUser: string;
   updatedBy?: string;
-  protect: { enabled: boolean; otp: boolean; accessCode: string; maxAttempts: number; fields?: string[] };
+  protect: {
+    enabled: boolean;
+    otp: boolean;
+    accessCode: string;
+    maxAttempts: number;
+    fields?: string[];
+  };
   hotspots?: Hotspot[];
 }
 
@@ -59,6 +72,9 @@ export interface OtpRequest {
   code?: string;
   decidedAt?: string;
   used?: boolean;
+  reason?: string;
+  // 'product' opens the product; 'hotspot' only reveals its protected image details.
+  scope?: OtpScope;
 }
 
 export interface Verification {
@@ -71,7 +87,14 @@ export interface Verification {
   remarks: string;
   status: 'Submitted' | 'Draft';
   archived: boolean;
-  entries: { parameter: string; range: string; actual: string; unit: string; remarks: string; result?: string }[];
+  entries: {
+    parameter: string;
+    range: string;
+    actual: string;
+    unit: string;
+    remarks: string;
+    result?: string;
+  }[];
 }
 
 export interface LogEntry {
@@ -98,7 +121,6 @@ export interface Notice {
 
 export interface Settings {
   otpAttempts: number;
-  sessionMinutes: number;
   minPassword: number;
   requireSymbol: boolean;
   watermark: boolean;
@@ -112,9 +134,15 @@ export interface Settings {
   otpExpiryMinutes: number;
   systemName: string;
   companyName: string;
+  categories: string[];
+  hotspotCategories: string[];
 }
 
-export const parseLines = (s: string) => s.split('\n').map((l) => l.trim()).filter(Boolean);
+export const parseLines = (s: string) =>
+  s
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
 
 export interface Hotspot {
   id: string;
@@ -126,8 +154,18 @@ export interface Hotspot {
   protected: boolean;
   x: number;
   y: number;
+  width?: number;
+  height?: number;
 }
 
-export const HOTSPOT_CATEGORIES = ['Component', 'Safety Feature', 'Product Information', 'Technical Detail', 'Quality Information', 'Laboratory Information', 'Other'];
-export const HOTSPOT_VISIBLE: Record<Hotspot['visibleTo'], string> = { admin: 'Super Admin', qa: 'Quality / Check Assurance', lab: 'Laboratory', both: 'QA + Laboratory' };
-export const HOTSPOT_BEHAVIOR: Record<Hotspot['behavior'], string> = { hover: 'Hover', click: 'Click', both: 'Hover + Click' };
+export const HOTSPOT_VISIBLE: Record<Hotspot['visibleTo'], string> = {
+  admin: 'Super Admin',
+  qa: 'Quality / Check Assurance',
+  lab: 'Laboratory',
+  both: 'QA + Laboratory',
+};
+export const HOTSPOT_BEHAVIOR: Record<Hotspot['behavior'], string> = {
+  hover: 'Hover',
+  click: 'Click',
+  both: 'Hover + Click',
+};

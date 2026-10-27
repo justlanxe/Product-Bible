@@ -126,3 +126,18 @@ input[type='radio'] {
 .shake {
   animation: shake 0.3s;
 }
+
+/* Restrained industrial surfaces shared across all three workspaces. */
+body { font-size: 14px; }
+section { box-shadow: 0 2px 4px rgb(12 46 27 / 2%); }
+thead { letter-spacing: .06em; }
+main > div:first-child { animation: pop .18s ease-out; }
+.part-canvas img { object-fit: cover; }
+.login-background {
+  background-image:
+    radial-gradient(circle at 15% 0%, #22c55e26, transparent 40%),
+    radial-gradient(circle at 90% 100%, #84cc1626, transparent 40%);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
