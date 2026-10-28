@@ -69,7 +69,7 @@ export default function Logs() {
           value={date}
           onChange={(e) => setDate(e.target.value)}
           aria-label="Filter by date"
-          className="!w-auto"
+          className="w-auto!"
         />
       </Toolbar>
       <DataTable
