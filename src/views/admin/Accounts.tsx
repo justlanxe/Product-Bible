@@ -26,7 +26,9 @@ import { Info } from './ProductDetail';
 const tempPw = () => 'Opc@' + Math.random().toString(36).slice(2, 8);
 
 function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void }) {
-  const { users, saveUser, toast } = useStore();
+  const { user: me, users, saveUser, toast } = useStore();
+  // Your own role and status are locked so you cannot lock yourself out.
+  const self = !!edit && edit.id === me?.id;
   const [f, setF] = useState<User>(
     () =>
       edit ?? {
@@ -101,8 +103,8 @@ function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void })
             <Input value={f.phone} onChange={(x) => set({ phone: x.target.value })} />
           </Field>
         )}
-        <Field label="Role">
-          <Select value={f.role} onChange={(x) => set({ role: x.target.value as Role })}>
+        <Field label="Role" hint={self ? "You can't change your own role." : undefined}>
+          <Select value={f.role} disabled={self} onChange={(x) => set({ role: x.target.value as Role })}>
             {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABEL[r]}
@@ -110,9 +112,10 @@ function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void })
             ))}
           </Select>
         </Field>
-        <Field label="Status">
+        <Field label="Status" hint={self ? "You can't deactivate your own account." : undefined}>
           <Select
             value={f.active ? 'Active' : 'Inactive'}
+            disabled={self}
             onChange={(x) => set({ active: x.target.value === 'Active' })}
           >
             <option>Active</option>
@@ -125,7 +128,7 @@ function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void })
 }
 
 export default function Accounts() {
-  const { users, patchUser, toast } = useStore();
+  const { user: me, users, patchUser, toast } = useStore();
   const [tab, setTab] = useState<'all' | 'active' | 'inactive'>('all');
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
@@ -194,11 +197,13 @@ export default function Accounts() {
         <div className="flex gap-0.5">
           <IconButton icon="eye" label="View" onClick={() => setView(u)} />
           <IconButton icon="pencil" label="Edit" onClick={() => setForm({ edit: u })} />
-          <IconButton
-            icon={u.active ? 'person-dash' : 'person-check'}
-            label={u.active ? 'Deactivate' : 'Activate'}
-            onClick={() => setToggle(u)}
-          />
+          {u.id !== me?.id && (
+            <IconButton
+              icon={u.active ? 'person-dash' : 'person-check'}
+              label={u.active ? 'Deactivate' : 'Activate'}
+              onClick={() => setToggle(u)}
+            />
+          )}
           <IconButton icon="key" label="Reset Password" onClick={() => setReset(u)} />
         </div>
       ),

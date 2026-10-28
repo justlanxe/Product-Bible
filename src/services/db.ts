@@ -11,7 +11,7 @@ export const toUser = (r: Row): User => ({
 });
 export const fromUser = (u: User) => ({
   id: u.id, name: u.name, email: u.email, username: u.username, role: u.role, active: u.active, archived: u.archived,
-  phone: u.phone, last_login: u.lastLogin, created: u.created, photo: u.photo ?? '',
+  phone: u.phone, last_login: u.lastLogin, created: u.created, photo: u.photo,
 });
 
 export const toProduct = (r: Row): Product => ({

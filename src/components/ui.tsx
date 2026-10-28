@@ -1083,12 +1083,13 @@ export function ProductImage({
         </div>
       )}
       {watermark && settings.watermark && (
-        <div className="pointer-events-none absolute inset-0 select-none overflow-hidden" aria-hidden="true">
+        // A size container, so the watermark text scales with the image (cqw units below).
+        <div className="@container pointer-events-none absolute inset-0 select-none overflow-hidden" aria-hidden="true">
           {settings.watermarkPosition === 'diagonal' &&
             [18, 50, 82].map((t) => (
               <span
                 key={t}
-                className="absolute left-1/2 whitespace-nowrap font-mono text-[10px] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
+                className="absolute left-1/2 whitespace-nowrap font-mono text-[clamp(12px,2.6cqw,22px)] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
                 style={{ top: `${t}%`, opacity: op, transform: 'translate(-50%,-50%) rotate(-28deg)' }}
               >
                 {settings.watermarkText}
@@ -1096,7 +1097,7 @@ export function ProductImage({
             ))}
           {settings.watermarkPosition === 'center' && (
             <span
-              className="absolute left-1/2 top-1/2 w-4/5 -translate-x-1/2 -translate-y-1/2 text-center font-mono text-xs font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
+              className="absolute left-1/2 top-1/2 w-4/5 -translate-x-1/2 -translate-y-1/2 text-center font-mono text-[clamp(13px,3.2cqw,26px)] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
               style={{ opacity: op }}
             >
               {settings.watermarkText}
@@ -1104,7 +1105,7 @@ export function ProductImage({
           )}
           {settings.watermarkPosition === 'bottom' && (
             <span
-              className="absolute inset-x-0 bottom-0 bg-black/40 py-1 text-center font-mono text-[10px] font-bold tracking-wider text-white"
+              className="absolute inset-x-0 bottom-0 bg-black/40 py-1.5 text-center font-mono text-[clamp(12px,2.2cqw,18px)] font-bold tracking-wider text-white"
               style={{ opacity: Math.max(op, 0.5) }}
             >
               {settings.watermarkText}
