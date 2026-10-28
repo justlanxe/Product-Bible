@@ -42,7 +42,8 @@ export default function Access({ id, next }: { id: string; next: string }) {
     );
 
   const req = myRequest(id);
-  const needsOtp = p.protect.otp;
+  // Starting a check always needs an approved one-time code, whatever the product's own protection.
+  const needsOtp = p.protect.otp || next === 'check';
   const left = attemptsLeft(id);
   const expired =
     req?.status === 'Approved' &&
