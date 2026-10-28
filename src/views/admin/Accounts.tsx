@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { now, useStore } from '@/lib/store';
 import { includes } from '@/utils/helpers';
-import { initials } from '@/layouts/layout';
+import { Avatar } from '@/layouts/layout';
 import { ROLE_LABEL, type Role, type User } from '@/lib/types';
 import {
   Badge,
@@ -148,9 +148,7 @@ export default function Accounts() {
       sort: (u) => u.name,
       render: (u) => (
         <div className="flex min-w-40 items-center gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-tint text-xs font-bold text-okt">
-            {initials(u.name)}
-          </span>
+          <Avatar user={u} className="size-9 shrink-0 bg-tint! text-xs text-okt!" />
           <span className="font-semibold">{u.name}</span>
         </div>
       ),

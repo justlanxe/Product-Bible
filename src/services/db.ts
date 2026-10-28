@@ -7,11 +7,11 @@ type Row = Record<string, unknown>;
 export const toUser = (r: Row): User => ({
   id: r.id as string, name: r.name as string, email: r.email as string, username: r.username as string, password: '',
   role: r.role as User['role'], active: r.active as boolean, archived: r.archived as boolean, phone: r.phone as string,
-  lastLogin: r.last_login as string, created: r.created as string,
+  lastLogin: r.last_login as string, created: r.created as string, photo: (r.photo as string | null) ?? '',
 });
 export const fromUser = (u: User) => ({
   id: u.id, name: u.name, email: u.email, username: u.username, role: u.role, active: u.active, archived: u.archived,
-  phone: u.phone, last_login: u.lastLogin, created: u.created,
+  phone: u.phone, last_login: u.lastLogin, created: u.created, photo: u.photo ?? '',
 });
 
 export const toProduct = (r: Row): Product => ({

@@ -22,6 +22,7 @@ export interface User {
   phone: string;
   lastLogin: string;
   created: string;
+  photo?: string;
 }
 
 export interface Product {

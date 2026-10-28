@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { homePath, navigate, useStore } from '@/lib/store';
-import { ROLE_LABEL, type Role, type ThemeMode } from '@/lib/types';
+import { ROLE_LABEL, type Role, type ThemeMode, type User } from '@/lib/types';
 import { LogoMark } from '@/components/LogoMark';
 import { Button, Dropdown, I, MenuItem, Modal, cx } from '@/components/ui';
 
@@ -165,6 +165,18 @@ export const initials = (n: string) =>
     .slice(0, 2)
     .join('');
 
+// The user's profile photo, or their initials when they have none.
+export function Avatar({ user, className }: { user: Pick<User, 'name' | 'photo'>; className?: string }) {
+  return user.photo ? (
+    /* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL image */
+    <img src={user.photo} alt="" className={cx('rounded-full object-cover', className)} />
+  ) : (
+    <span className={cx('grid place-items-center rounded-full bg-brand font-bold text-brand-fg', className)}>
+      {initials(user.name)}
+    </span>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const { user, path, otp, logout, settings } = useStore();
   const [collapsed, setCollapsed] = useState(false);
@@ -311,9 +323,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Notifications />
 
             <div className="flex items-center gap-2.5 py-1 pl-1 pr-2">
-              <span className="grid size-9 place-items-center rounded-full bg-brand text-sm font-bold text-brand-fg">
-                {initials(user.name)}
-              </span>
+              <Avatar user={user} className="size-9 text-sm" />
               <span className="hidden text-left leading-tight sm:block">
                 <span className="block text-sm font-semibold">{user.name}</span>
                 <span className="block text-xs text-muted">{ROLE_LABEL[user.role]}</span>

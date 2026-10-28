@@ -464,7 +464,7 @@ function useStoreValue() {
     setUsers((us) => us.map((x) => (x.id === user.id ? { ...x, ...patch } : x)));
     const row = db.fromUser({ ...user, ...patch });
     write('Profile', (c) =>
-      c.from('profiles').update({ name: row.name, email: row.email, phone: row.phone }).eq('id', user.id),
+      c.from('profiles').update({ name: row.name, email: row.email, phone: row.phone, photo: row.photo }).eq('id', user.id),
     );
   };
 

@@ -1,9 +1,28 @@
 import { useState } from 'react';
 import { useStore } from '@/lib/store';
 import { ROLE_LABEL } from '@/lib/types';
-import { initials } from '@/layouts/layout';
+import { Avatar } from '@/layouts/layout';
 import { Badge, Button, Card, CardHead, Field, I, Input, Modal, PageHeader, PasswordField, cx } from '@/components/ui';
 import { Info } from './admin/ProductDetail';
+
+// Shrinks a picked photo to a small square JPEG so it can be stored on the profile.
+const toAvatar = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const size = 256;
+      const side = Math.min(img.width, img.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      canvas
+        .getContext('2d')!
+        .drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(img.src);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => reject(new Error('That file is not an image.'));
+    img.src = URL.createObjectURL(file);
+  });
 
 export default function Profile() {
   const { user, updateProfile, changePassword, settings, toast, log } = useStore();
@@ -11,7 +30,6 @@ export default function Profile() {
   const [name, setName] = useState(user!.name);
   const [email, setEmail] = useState(user!.email);
   const [phone, setPhone] = useState(user!.phone);
-  const [photo, setPhoto] = useState('');
   const [cur, setCur] = useState('');
   const [nw, setNw] = useState('');
   const [cf, setCf] = useState('');
@@ -62,13 +80,7 @@ export default function Profile() {
         <Card>
           <div className="mb-6 flex flex-wrap items-center gap-5">
             <div className="relative">
-              {photo ? (
-                <img /* eslint-disable-line @next/next/no-img-element -- uploaded data-URL images */ src={photo} alt={`${user.name} profile`} className="size-24 rounded-full object-cover" />
-              ) : (
-                <span className="grid size-24 place-items-center rounded-full bg-brand text-3xl font-bold text-brand-fg">
-                  {initials(user.name)}
-                </span>
-              )}
+              <Avatar user={user} className="size-24 text-3xl" />
               <label
                 className="absolute -bottom-1 -right-1 grid size-9 cursor-pointer place-items-center rounded-full border-2 border-card bg-soft text-fg shadow focus-within:ring-2 focus-within:ring-brand-2"
                 title="Change photo"
@@ -81,14 +93,14 @@ export default function Profile() {
                   className="sr-only"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) {
-                      const r = new FileReader();
-                      r.onload = () => {
-                        setPhoto(String(r.result));
-                        toast('success', 'Profile successfully updated.');
-                      };
-                      r.readAsDataURL(f);
-                    }
+                    e.target.value = '';
+                    if (f)
+                      toAvatar(f)
+                        .then((photo) => {
+                          updateProfile({ photo });
+                          toast('success', 'Profile photo updated.');
+                        })
+                        .catch((err: Error) => toast('error', err.message));
                   }}
                 />
               </label>
