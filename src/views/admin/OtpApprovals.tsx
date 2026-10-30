@@ -160,7 +160,6 @@ export default function OtpApprovals() {
               {view.date} at {view.time}
             </Info>
             <Info label="Access to">{view.scope === 'hotspot' ? 'Protected hotspot details only' : 'Whole product'}</Info>
-            <Info label="Reason for access">{view.reason || 'Not provided'}</Info>
             <Info label="Status">
               <Badge status={view.status} />
             </Info>

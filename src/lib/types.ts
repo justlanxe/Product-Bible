@@ -23,6 +23,8 @@ export interface User {
   lastLogin: string;
   created: string;
   photo?: string;
+  // True after a Super Admin resets the password to the default; cleared once the user sets their own.
+  mustChangePassword?: boolean;
 }
 
 export interface Product {
@@ -30,7 +32,7 @@ export interface Product {
   code: string;
   name: string;
   image: string;
-  category: string;
+  category: string; // The product brand (Settings › Product Brands).
   status: ProductStatus;
   archived: boolean;
   created: string;
@@ -61,7 +63,65 @@ export interface Product {
     fields?: string[];
   };
   hotspots?: Hotspot[];
+  // The box / carton image, with its own parts.
+  boxImage?: string;
+  boxHotspots?: Hotspot[];
+  sheet?: ProductSheet;
+  // The Standard and Special formulations, each with its own description and MSDS text.
+  formulas?: Formulas;
 }
+
+export interface Formula {
+  description: string;
+  msds: string;
+}
+export type FormulaKind = 'standard' | 'special';
+export type Formulas = Record<FormulaKind, Formula>;
+export const FORMULA_KINDS: [FormulaKind, string][] = [
+  ['standard', 'Standard'],
+  ['special', 'Special'],
+];
+export const blankFormulas = (): Formulas => ({
+  standard: { description: '', msds: '' },
+  special: { description: '', msds: '' },
+});
+
+// Reference details printed at the bottom of a product sheet.
+export interface ProductSheet {
+  itemCode: string;
+  pdn: string;
+  completionDate: string;
+  stickerApproval: string;
+  boxApproval: string;
+  formulation: string;
+  notedBy: string;
+  preparedBy: string;
+  approvedBy: string;
+}
+
+export const SHEET_FIELDS: [keyof ProductSheet, string][] = [
+  ['itemCode', 'Item Code'],
+  ['pdn', 'PDN'],
+  ['completionDate', 'Completion Date'],
+  ['stickerApproval', 'Sticker Design Approval Control No.'],
+  ['boxApproval', 'Box Design Approval Control No.'],
+  ['formulation', 'Formulation'],
+  ['notedBy', 'Noted by'],
+  ['preparedBy', 'Prepared by'],
+  ['approvedBy', 'Approved by'],
+];
+
+export const blankSheet = (): ProductSheet => ({
+  itemCode: '',
+  pdn: '',
+  completionDate: '',
+  stickerApproval: '',
+  boxApproval: '',
+  formulation: '',
+  notedBy: '',
+  preparedBy: '',
+  approvedBy: '',
+});
 
 export interface OtpRequest {
   id: string;
@@ -157,6 +217,12 @@ export interface Hotspot {
   y: number;
   width?: number;
   height?: number;
+  // Product-sheet details for this part: e.g. item code 0000000460-O, packaging "ROUND WHITE CAP".
+  itemCode?: string;
+  packagingType?: string;
+  photo?: string;
+  // Extra spec lines, one per line as "Label: value" (e.g. "Font Type: Calibri").
+  specs?: string;
 }
 
 export const HOTSPOT_VISIBLE: Record<Hotspot['visibleTo'], string> = {

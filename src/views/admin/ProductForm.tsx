@@ -2,7 +2,17 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { navigate, now, useStore } from '@/lib/store';
 import HotspotEditor from '@/components/PartEditor';
 import { Alert, Badge, Button, Card, Field, I, Input, Modal, PageHeader, Select, Textarea, Toggle, cx } from '@/components/ui';
-import type { Product, ProductStatus } from '@/lib/types';
+import {
+  FORMULA_KINDS,
+  SHEET_FIELDS,
+  blankFormulas,
+  blankSheet,
+  type Formula,
+  type FormulaKind,
+  type Product,
+  type ProductSheet,
+  type ProductStatus,
+} from '@/lib/types';
 
 const blank = (): Product => ({
   id: `p${Date.now()}`,
@@ -32,6 +42,10 @@ const blank = (): Product => ({
   assignedRole: 'both',
   assignedUser: '',
   protect: { enabled: false, otp: true, accessCode: '', maxAttempts: 3 },
+  boxImage: '',
+  boxHotspots: [],
+  sheet: blankSheet(),
+  formulas: blankFormulas(),
 });
 
 function Section({
@@ -81,9 +95,16 @@ export default function ProductForm({ id }: { id?: string }) {
   const isNew = !existing;
 
   const up = (patch: Partial<Product>) => setF((x) => ({ ...x, ...patch }));
-  const qa = (k: keyof Product['qa'], v: string) => setF((x) => ({ ...x, qa: { ...x.qa, [k]: v } }));
-  const lab = (k: keyof Product['lab'], v: string) => setF((x) => ({ ...x, lab: { ...x.lab, [k]: v } }));
   const prot = (patch: Partial<Product['protect']>) => setF((x) => ({ ...x, protect: { ...x.protect, ...patch } }));
+  const sheet = (k: keyof ProductSheet, v: string) =>
+    setF((x) => ({ ...x, sheet: { ...blankSheet(), ...x.sheet, [k]: v } }));
+  // Which formulation the product has: Standard or Special (kept in the sheet's Formulation field).
+  const kind = FORMULA_KINDS.find(([, label]) => label.toLowerCase() === f.sheet?.formulation?.trim().toLowerCase())?.[0];
+  const formula = (k: FormulaKind, patch: Partial<Formula>) =>
+    setF((x) => {
+      const all = x.formulas ?? blankFormulas();
+      return { ...x, formulas: { ...all, [k]: { ...all[k], ...patch } } };
+    });
 
   const assignable = useMemo(
     () =>
@@ -100,7 +121,7 @@ export default function ProductForm({ id }: { id?: string }) {
       String(a) !== String(b) && out.push([label, String(a) || '—', String(b) || '—']);
     cmp('Product name', existing.name, f.name);
     cmp('Product code', existing.code, f.code);
-    cmp('Category', existing.category, f.category);
+    cmp('Brand', existing.category, f.category);
     cmp('Status', existing.status, f.status);
     cmp('Image', existing.image, f.image);
     (Object.keys(f.qa) as Array<keyof Product['qa']>).forEach((k) => cmp(`QA · ${k}`, existing.qa[k], f.qa[k]));
@@ -113,17 +134,24 @@ export default function ProductForm({ id }: { id?: string }) {
     cmp('OTP required', existing.protect.otp, f.protect.otp);
     cmp('Access code', existing.protect.accessCode, f.protect.accessCode);
     cmp('Max OTP attempts', existing.protect.maxAttempts, f.protect.maxAttempts);
+    cmp('Box image', existing.boxImage ?? '', f.boxImage ?? '');
+    SHEET_FIELDS.forEach(([k, label]) => cmp(`Sheet · ${label}`, existing.sheet?.[k] ?? '', f.sheet?.[k] ?? ''));
+    FORMULA_KINDS.forEach(([k, label]) => {
+      cmp(`${label} · Description`, existing.formulas?.[k].description ?? '', f.formulas?.[k].description ?? '');
+      cmp(`${label} · MSDS`, existing.formulas?.[k].msds ?? '', f.formulas?.[k].msds ?? '');
+    });
     // Hotspot edits must count as a change, or the review dialog has nothing to confirm.
-    const before = existing.hotspots ?? [];
-    const after = f.hotspots ?? [];
-    if (JSON.stringify(before) !== JSON.stringify(after)) {
+    const parts = (label: string, before: unknown[], after: unknown[]) => {
+      if (JSON.stringify(before) === JSON.stringify(after)) return;
       const count = (n: number) => `${n} part${n === 1 ? '' : 's'}`;
       out.push([
-        'Image hotspots',
+        label,
         count(before.length),
         before.length === after.length ? `${count(after.length)} (edited)` : count(after.length),
       ]);
-    }
+    };
+    parts('Product image parts', existing.hotspots ?? [], f.hotspots ?? []);
+    parts('Box image parts', existing.boxHotspots ?? [], f.boxHotspots ?? []);
     return out.map(
       ([a, b, c]) =>
         [a, b.length > 60 ? b.slice(0, 60) + '…' : b, c.length > 60 ? c.slice(0, 60) + '…' : c] as [
@@ -141,15 +169,26 @@ export default function ProductForm({ id }: { id?: string }) {
     else if (products.some((p) => p.code.toLowerCase() === f.code.trim().toLowerCase() && p.id !== f.id))
       e.code = 'This product code is already in use.';
     if (!draft) {
-      if (!f.category) e.category = 'Choose a category.';
+      if (!f.category) e.category = 'Choose a brand.';
       if (f.protect.enabled && !/^\d{6}$/.test(f.protect.accessCode))
         e.accessCode = 'Access code must be exactly 6 digits.';
-      if (f.protect.maxAttempts < 1 || f.protect.maxAttempts > 5) e.maxAttempts = 'Choose between 1 and 5 attempts.';
+      if (f.protect.enabled && (f.protect.maxAttempts < 1 || f.protect.maxAttempts > 5))
+        e.maxAttempts = 'Choose between 1 and 5 attempts.';
     }
     setErrs(e);
     if (Object.keys(e).length) {
-      toast('error', 'Product could not be saved. Please fix the highlighted fields.');
-      document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const labels: Record<string, string> = {
+        name: 'Product Name',
+        code: 'Product Code',
+        category: 'Product Brand',
+        accessCode: 'Access Code',
+        maxAttempts: 'Maximum OTP Attempts',
+      };
+      toast('error', `Product could not be saved. Please check: ${Object.keys(e).map((k) => labels[k]).join(', ')}.`);
+      // Wait for the fields to be marked invalid before scrolling to the first one.
+      requestAnimationFrame(() =>
+        document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+      );
     }
     return !Object.keys(e).length;
   };
@@ -225,13 +264,13 @@ export default function ProductForm({ id }: { id?: string }) {
               className="font-mono"
             />
           </Field>
-          <Field label="Product Category" required error={err('category')}>
+          <Field label="Product Brand" required error={err('category')}>
             <Select
               value={f.category}
               onChange={(e) => up({ category: e.target.value })}
               aria-invalid={!!err('category')}
             >
-              <option value="">Select a category</option>
+              <option value="">Select a brand</option>
               {settings.categories.map((c) => (
                 <option key={c}>{c}</option>
               ))}
@@ -245,6 +284,14 @@ export default function ProductForm({ id }: { id?: string }) {
               {f.status === 'Draft' && <option>Draft</option>}
             </Select>
           </Field>
+        </Section>
+
+        <Section
+          n={2}
+          icon="bounding-box"
+          title="Product & Box Images"
+          desc="Upload each image, then mark its parts (cap, bottle, sticker, box label…) with item code and packaging type."
+        >
           <div className="sm:col-span-2">
             <span className="mb-1.5 block text-sm font-medium">Product Image &amp; Parts</span>
             <HotspotEditor
@@ -252,80 +299,95 @@ export default function ProductForm({ id }: { id?: string }) {
               onImage={(image) => up({ image })}
               hotspots={f.hotspots ?? []}
               onChange={(hotspots) => up({ hotspots })}
+              title="Product part editor"
+              imageLabel="Product image"
+            />
+          </div>
+          <div className="border-t border-line pt-4 sm:col-span-2">
+            <span className="mb-1.5 block text-sm font-medium">Box / Carton Image &amp; Parts</span>
+            <HotspotEditor
+              image={f.boxImage ?? ''}
+              onImage={(boxImage) => up({ boxImage })}
+              hotspots={f.boxHotspots ?? []}
+              onChange={(boxHotspots) => up({ boxHotspots })}
+              title="Box part editor"
+              imageLabel="Box image"
             />
           </div>
         </Section>
 
         <Section
-          n={2}
-          icon="clipboard-check"
-          title="Product Description for Quality Assurance"
-          desc="Visible to Quality / Check Assurance users only."
-          tag={{ label: 'QA workflow', cls: 'border-l-brand-2' }}
+          n={3}
+          icon="file-earmark-text"
+          title="Product Sheet Details"
+          desc="Reference numbers and sign-offs shown at the bottom of the product sheet."
         >
-          <Field label="QA Product Description" className="sm:col-span-2">
-            <Textarea value={f.qa.description} onChange={(e) => qa('description', e.target.value)} />
-          </Field>
-          <Field label="Quality Specifications">
-            <Textarea
-              value={f.qa.specs}
-              onChange={(e) => qa('specs', e.target.value)}
-              placeholder="One specification per line"
-            />
-          </Field>
-          <Field label="Quality Checking Parameters" hint="One parameter per line. These become the QA checking form.">
-            <Textarea
-              value={f.qa.parameters}
-              onChange={(e) => qa('parameters', e.target.value)}
-              placeholder={'Appearance\nColour\nDensity @ 15°C'}
-            />
-          </Field>
-          <Field label="Required Inspection Details">
-            <Textarea value={f.qa.inspection} onChange={(e) => qa('inspection', e.target.value)} />
-          </Field>
-          <Field label="QA Instructions / Remarks">
-            <Textarea value={f.qa.remarks} onChange={(e) => qa('remarks', e.target.value)} />
-          </Field>
+          {/* Formulation is chosen in its own section below, as Standard or Special. */}
+          {SHEET_FIELDS.filter(([k]) => k !== 'formulation').map(([k, label]) => (
+            <Field key={k} label={label}>
+              {k === 'completionDate' ? (
+                <Input type="date" value={f.sheet?.[k] ?? ''} onChange={(e) => sheet(k, e.target.value)} />
+              ) : (
+                <Input
+                  value={f.sheet?.[k] ?? ''}
+                  onChange={(e) => sheet(k, e.target.value)}
+                  className={['notedBy', 'preparedBy', 'approvedBy'].includes(k) ? undefined : 'font-mono'}
+                />
+              )}
+            </Field>
+          ))}
         </Section>
 
         <Section
-          n={3}
-          icon="flask"
-          title="Product Description for Laboratory"
-          desc="Visible to Laboratory users only."
-          tag={{ label: 'Laboratory workflow', cls: 'border-l-accent' }}
+          n={4}
+          icon="droplet-half"
+          title="Formulation"
+          desc="Choose whether this product is Standard or Special, then add its description and MSDS."
         >
-          <Field label="Laboratory Product Description" className="sm:col-span-2">
-            <Textarea value={f.lab.description} onChange={(e) => lab('description', e.target.value)} />
-          </Field>
-          <Field label="Formulation Information">
-            <Textarea value={f.lab.formulation} onChange={(e) => lab('formulation', e.target.value)} />
-          </Field>
-          <Field label="Laboratory Specifications">
-            <Textarea value={f.lab.specs} onChange={(e) => lab('specs', e.target.value)} />
-          </Field>
-          <Field
-            label="Testing Parameters"
-            hint="One per line as: Parameter | Required range | Unit"
-            className="sm:col-span-2"
-          >
-            <Textarea
-              rows={4}
-              className="font-mono text-xs"
-              value={f.lab.testing}
-              onChange={(e) => lab('testing', e.target.value)}
-              placeholder="Density @ 15°C | 720–775 | kg/m³"
-            />
-          </Field>
-          <Field label="Required Laboratory Details">
-            <Textarea value={f.lab.details} onChange={(e) => lab('details', e.target.value)} />
-          </Field>
-          <Field label="Laboratory Instructions / Remarks">
-            <Textarea value={f.lab.remarks} onChange={(e) => lab('remarks', e.target.value)} />
-          </Field>
+          <div className="sm:col-span-2">
+            <p className="mb-2 text-sm font-semibold">Formulation type</p>
+            <div role="radiogroup" aria-label="Formulation type" className="grid max-w-md grid-cols-2 gap-2">
+              {FORMULA_KINDS.map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === k}
+                  onClick={() => sheet('formulation', label)}
+                  className={cx(
+                    'rounded-lg border px-4 py-3 text-sm font-medium transition',
+                    kind === k ? 'border-brand-2 ring-1 ring-brand-2' : 'border-line hover:border-fg',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {/* Standard needs nothing more; only a Special formulation is described. */}
+          {kind === 'special' && (
+            <fieldset className="space-y-3 rounded-lg border border-line p-4 sm:col-span-2">
+              <legend className="px-1 text-sm font-semibold">Special formulation</legend>
+              <Field label="Description">
+                <Textarea
+                  value={f.formulas?.special.description ?? ''}
+                  onChange={(e) => formula('special', { description: e.target.value })}
+                  placeholder="e.g. 80% ETHYLENE GLYCOL"
+                />
+              </Field>
+              <Field label="MSDS">
+                <Textarea
+                  rows={5}
+                  value={f.formulas?.special.msds ?? ''}
+                  onChange={(e) => formula('special', { msds: e.target.value })}
+                  placeholder="Material safety data: hazards, handling, storage, first aid…"
+                />
+              </Field>
+            </fieldset>
+          )}
         </Section>
 
-        <Section n={4} icon="person-gear" title="Assignment" desc="Who is responsible for checking this product.">
+        <Section n={5} icon="person-gear" title="Assignment" desc="Who is responsible for checking this product.">
           <Field label="Assigned Role">
             <Select
               value={f.assignedRole}
@@ -358,7 +420,7 @@ export default function ProductForm({ id }: { id?: string }) {
         </Section>
 
         <Section
-          n={5}
+          n={6}
           icon="shield-lock"
           title="Protection / Lock Settings"
           desc="Control who can read protected product information."
@@ -459,12 +521,13 @@ export default function ProductForm({ id }: { id?: string }) {
               max={5}
               value={f.protect.maxAttempts}
               disabled={!f.protect.enabled}
+              aria-invalid={!!err('maxAttempts')}
               onChange={(e) => prot({ maxAttempts: Number(e.target.value) })}
             />
           </Field>
         </Section>
 
-        <Section n={6} icon="toggles" title="Product Status" desc="Choose whether this product is available to teams.">
+        <Section n={7} icon="toggles" title="Product Status" desc="Choose whether this product is available to teams.">
           <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3">
             {(
               [

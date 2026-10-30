@@ -17,6 +17,8 @@ const stamp = () => {
   const n = now();
   return `${n.date} ${n.time}`;
 };
+// The password a Super Admin reset gives an account; the user must change it at next sign-in.
+export const DEFAULT_PASSWORD = 'OPC1985';
 const uid = (p: string) => `${p}-${crypto.randomUUID()}`;
 const newOtpCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
@@ -47,14 +49,23 @@ async function loadAll(c: SupabaseClient) {
 
 // Account changes that need the secret key go through the server route.
 async function adminApi(method: 'POST' | 'PATCH' | 'DELETE', body: unknown) {
+  const call = (token: string) =>
+    fetch('/api/admin/users', {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
   const { data } = await sb!.auth.getSession();
-  const res = await fetch('/api/admin/users', {
-    method,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token ?? ''}` },
-    body: JSON.stringify(body),
-  });
+  let res = await call(data.session?.access_token ?? '');
+  // The sign-in token can go stale (a sleeping laptop, a long-idle tab): renew it once and retry.
+  if (res.status === 401) {
+    const { data: fresh } = await sb!.auth.refreshSession();
+    if (!fresh.session) throw new Error('Your session has ended. Sign out, then sign in again.');
+    res = await call(fresh.session.access_token);
+  }
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error ?? res.statusText);
+  if (!res.ok)
+    throw new Error(res.status === 401 ? 'Your session has ended. Sign out, then sign in again.' : (json.error ?? res.statusText));
   return json;
 }
 
@@ -344,6 +355,19 @@ function useStoreValue() {
     if (error) return 'Incorrect password.';
     const { error: e2 } = await sb.auth.updateUser({ password: next });
     return e2 ? e2.message : null;
+  };
+  // After signing in with the default password: set a new one and clear the reset flag.
+  const setOwnPassword = async (next: string): Promise<string | null> => {
+    if (!user) return 'Not signed in.';
+    if (!sb) return NOT_CONFIGURED;
+    if (next === DEFAULT_PASSWORD) return 'Choose a password different from the default one.';
+    const { error } = await sb.auth.updateUser({ password: next });
+    if (error) return error.message;
+    const { error: e2 } = await sb.from('profiles').update({ must_change_password: false }).eq('id', user.id);
+    if (e2) return e2.message;
+    setUsers((us) => us.map((x) => (x.id === user.id ? { ...x, mustChangePassword: false } : x)));
+    log({ ...actor(), action: 'Password Change', module: 'Authentication', description: `${user.name} replaced the default password.`, status: 'Success' });
+    return null;
   };
 
   // ---- products ----
@@ -709,6 +733,7 @@ function useStoreValue() {
     patchUser,
     deleteUser,
     updateProfile,
+    setOwnPassword,
     canAccess,
     unlockExpiry,
     myRequest,

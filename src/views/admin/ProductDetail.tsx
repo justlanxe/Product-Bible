@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { navigate, useStore } from '@/lib/store';
 import { assignLabel } from '@/utils/helpers';
-import { parseLines } from '@/lib/types';
-import { HotspotViewer } from '@/components/hotspots';
+import { SHEET_FIELDS, parseLines } from '@/lib/types';
+import { FormulationPanel, ProductGallery, SheetCard } from '@/components/ProductSheet';
 import {
   Alert,
   Badge,
@@ -80,20 +80,13 @@ export default function AdminProductDetail({ id }: { id: string }) {
           </>
         }
       />
-      <Card className="mb-6 grid gap-5 md:grid-cols-[240px_1fr]">
-        <HotspotViewer
-          image={p.image}
-          alt={p.name}
-          hotspots={p.hotspots ?? []}
-          productId={p.id}
-          watermark={false}
-          className="[&_img]:rounded-xl [&>div>div:first-child]:rounded-xl"
-        />
-        <dl className="grid content-start gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+      <Card className="mb-6 grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <ProductGallery p={p} watermark={false} />
+        <dl className="grid content-start gap-x-6 gap-y-4 sm:grid-cols-2">
           <Info label="Product Code">
             <Mono>{p.code}</Mono>
           </Info>
-          <Info label="Category">{p.category}</Info>
+          <Info label="Brand">{p.category}</Info>
           <Info label="Status">
             <Badge status={p.archived ? 'Archived' : p.status} />
           </Info>
@@ -105,8 +98,16 @@ export default function AdminProductDetail({ id }: { id: string }) {
           <Info label="Date Created">{p.created}</Info>
           <Info label="Last Updated">{p.updated}</Info>
           <Info label="Updated By">{p.updatedBy ?? 'Super Admin'}</Info>
+          <div className="border-t border-line pt-4 sm:col-span-2">
+            <FormulationPanel p={p} />
+          </div>
         </dl>
       </Card>
+      {SHEET_FIELDS.some(([k]) => p.sheet?.[k]?.trim()) && (
+        <div className="mb-6 space-y-6">
+          <SheetCard p={p} />
+        </div>
+      )}
       <Tabs
         value={tab}
         onChange={setTab}

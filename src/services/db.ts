@@ -1,17 +1,27 @@
 // Converts between the app's objects (camelCase) and Supabase rows (snake_case).
 // Only type imports here, so scripts/seed-supabase.ts can reuse it under plain Node.
-import type { LogEntry, Notice, OtpRequest, Product, Settings, User, Verification } from '@/lib/types';
+import type { Formulas, LogEntry, Notice, OtpRequest, Product, ProductSheet, Settings, User, Verification } from '@/lib/types';
 
 type Row = Record<string, unknown>;
+const noSheet: ProductSheet = {
+  itemCode: '', pdn: '', completionDate: '', stickerApproval: '', boxApproval: '', formulation: '', notedBy: '', preparedBy: '', approvedBy: '',
+};
+const noFormula = { description: '', msds: '' };
+const toFormulas = (v: unknown): Formulas => {
+  const f = (v ?? {}) as Partial<Formulas>;
+  return { standard: { ...noFormula, ...f.standard }, special: { ...noFormula, ...f.special } };
+};
 
 export const toUser = (r: Row): User => ({
   id: r.id as string, name: r.name as string, email: r.email as string, username: r.username as string, password: '',
   role: r.role as User['role'], active: r.active as boolean, archived: r.archived as boolean, phone: r.phone as string,
   lastLogin: r.last_login as string, created: r.created as string, photo: (r.photo as string | null) ?? '',
+  mustChangePassword: !!r.must_change_password,
 });
 export const fromUser = (u: User) => ({
   id: u.id, name: u.name, email: u.email, username: u.username, role: u.role, active: u.active, archived: u.archived,
   phone: u.phone, last_login: u.lastLogin, created: u.created, photo: u.photo,
+  must_change_password: u.mustChangePassword,
 });
 
 export const toProduct = (r: Row): Product => ({
@@ -20,11 +30,16 @@ export const toProduct = (r: Row): Product => ({
   qa: r.qa as Product['qa'], lab: r.lab as Product['lab'], assignedRole: r.assigned_role as Product['assignedRole'],
   assignedUser: (r.assigned_user as string | null) ?? '', updatedBy: (r.updated_by as string | null) ?? undefined,
   protect: r.protect as Product['protect'], hotspots: r.hotspots as Product['hotspots'],
+  boxImage: (r.box_image as string | null) ?? '', boxHotspots: (r.box_hotspots as Product['hotspots']) ?? [],
+  sheet: { ...noSheet, ...((r.sheet as Partial<ProductSheet> | null) ?? {}) },
+  formulas: toFormulas(r.formulas),
 });
 export const fromProduct = (p: Product) => ({
   id: p.id, code: p.code, name: p.name, image: p.image, category: p.category, status: p.status, archived: p.archived,
   created: p.created, updated: p.updated, qa: p.qa, lab: p.lab, assigned_role: p.assignedRole, assigned_user: p.assignedUser || null,
   updated_by: p.updatedBy ?? null, protect: p.protect, hotspots: p.hotspots ?? [],
+  box_image: p.boxImage ?? '', box_hotspots: p.boxHotspots ?? [], sheet: p.sheet ?? noSheet,
+  formulas: toFormulas(p.formulas),
 });
 
 export const toOtp = (r: Row): OtpRequest => ({

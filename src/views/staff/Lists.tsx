@@ -76,7 +76,7 @@ function ProductTable({
     header: 'Image',
     render: (p) => <ProductImage src={p.image} alt={p.name} watermark className="size-14 rounded-lg" />,
   };
-  const cat_: Col<Product> = { key: 'c', header: 'Category', sort: (p) => p.category, render: (p) => p.category };
+  const cat_: Col<Product> = { key: 'c', header: 'Brand', sort: (p) => p.category, render: (p) => p.category };
   const stat: Col<Product> = {
     key: 's',
     header: 'Status',
@@ -137,17 +137,22 @@ function ProductTable({
             header: 'Action',
             render: (p: Product) => (
               <div className="flex items-center gap-1">
-                <Button variant="outline" icon="eye" className="min-h-9! px-3!" onClick={() => open(p, 'view')}>
-                  View
-                </Button>
-                <Button
-                  variant="secondary"
-                  icon="clipboard-check"
-                  className="min-h-9! px-3!"
-                  onClick={() => open(p, 'check')}
-                >
-                  {L.check}
-                </Button>
+                {role === 'qa' ? (
+                  // QA no longer runs a check from the list: one button opens the product.
+                  <Button variant="secondary" icon="eye" className="min-h-9! px-3!" onClick={() => open(p, 'view')}>
+                    View Product
+                  </Button>
+                ) : (
+                  // Laboratory: one button, which opens the formulation (after an approved code).
+                  <Button
+                    variant="secondary"
+                    icon="clipboard-check"
+                    className="min-h-9! px-3!"
+                    onClick={() => open(p, 'check')}
+                  >
+                    {L.check}
+                  </Button>
+                )}
               </div>
             ),
           },
@@ -190,7 +195,7 @@ function ProductTable({
     <>
       <PageHeader title={title} sub={sub} crumbs={[{ label: 'Dashboard', to: `/${role}` }, { label: crumb }]} />
       <Toolbar search={q} onSearch={setQ} placeholder={`Search by name or code`}>
-        <FilterSelect label="Category" value={cat} onChange={setCat} options={settings.categories} />
+        <FilterSelect label="Brand" value={cat} onChange={setCat} options={settings.categories} />
         {mode !== 'protected' && (
           <FilterSelect
             label="Protection"

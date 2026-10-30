@@ -1,9 +1,12 @@
 import { useRef, useState } from 'react';
 import { useStore } from '@/lib/store';
 import type { Hotspot } from '@/lib/types';
+import { shrinkImage } from '@/utils/image';
+import { imageBox, useImageRatio } from '@/hooks/useImageRatio';
 import {
   Alert,
   Button,
+  I,
   CardHead,
   Field,
   FileUpload,
@@ -23,11 +26,15 @@ export default function PartEditor({
   onImage,
   hotspots,
   onChange,
+  title = 'Product part editor',
+  imageLabel = 'Product image',
 }: {
   image: string;
   onImage: (v: string) => void;
   hotspots: Hotspot[];
   onChange: (h: Hotspot[]) => void;
+  title?: string;
+  imageLabel?: string;
 }) {
   const { settings } = useStore();
   const [opened, setOpened] = useState(false);
@@ -45,6 +52,7 @@ export default function PartEditor({
     original: Hotspot;
   } | null>(null);
   const current = hotspots.find((h) => h.id === selected);
+  const ratio = useImageRatio(image);
   const newPart = (x: number, y: number, size: number): Hotspot => ({
     id: `part-${Date.now()}`,
     name: '',
@@ -72,7 +80,7 @@ export default function PartEditor({
   if (!opened)
     return (
       <div className="space-y-3">
-        <FileUpload value={image} onChange={onImage} />
+        <FileUpload value={image} onChange={onImage} label={imageLabel} />
         <Button
           type="button"
           variant="outline"
@@ -83,14 +91,14 @@ export default function PartEditor({
             setOpened(true);
           }}
         >
-          Open Part Editor {hotspots.length ? `(${hotspots.length} parts)` : ''}
+          Open Part Editor {hotspots.length ? `(${hotspots.length} part${hotspots.length === 1 ? '' : 's'})` : ''}
         </Button>
       </div>
     );
   return (
     <div className="space-y-4 rounded-lg border border-line bg-soft p-4">
       <CardHead
-        title="Product part editor"
+        title={title}
         sub="Click Add part, or choose Rectangle and click or drag on the image. Then enter the part details."
         action={
           <div className="flex gap-2">
@@ -108,10 +116,10 @@ export default function PartEditor({
               type="button"
               icon="check2"
               onClick={() => {
-                const missing = hotspots.findIndex((h) => !h.name.trim() || !h.description.trim());
+                const missing = hotspots.findIndex((h) => !h.name.trim());
                 if (missing >= 0) {
                   setSelected(hotspots[missing].id);
-                  setError(`Part ${missing + 1} needs a name and details before saving. Fill them in or delete the part.`);
+                  setError(`Part ${missing + 1} needs a name before saving. Fill it in or delete the part.`);
                   return;
                 }
                 setError('');
@@ -173,8 +181,9 @@ export default function PartEditor({
         <div>
           <div
             ref={frame}
+            style={imageBox(ratio)}
             className={cx(
-              'part-canvas relative aspect-4/3 touch-none select-none overflow-hidden rounded-lg border border-line bg-card',
+              'part-canvas relative touch-none select-none overflow-hidden rounded-lg border border-line bg-card',
               tool === 'rectangle' && 'cursor-crosshair',
             )}
             onPointerDown={(e) => {
@@ -321,10 +330,37 @@ export default function PartEditor({
                   placeholder="e.g. Pressure valve"
                 />
               </Field>
-              <Field label="Part details" required>
+              <Field label="Item Code">
+                <Input
+                  value={current.itemCode ?? ''}
+                  onChange={(e) => update(current.id, { itemCode: e.target.value })}
+                  placeholder="e.g. 0000000460-O"
+                  className="font-mono"
+                />
+              </Field>
+              <Field label="Packaging Type">
+                <Input
+                  value={current.packagingType ?? ''}
+                  onChange={(e) => update(current.id, { packagingType: e.target.value })}
+                  placeholder="e.g. ROUND WHITE CAP"
+                />
+              </Field>
+              <PartPhoto
+                value={current.photo ?? ''}
+                onChange={(photo) => update(current.id, { photo })}
+                onError={setError}
+              />
+              <Field label="Part details">
                 <Textarea
                   value={current.description}
                   onChange={(e) => update(current.id, { description: e.target.value })}
+                />
+              </Field>
+              <Field label="Specifications" hint="One per line, e.g. Dimension: 60mm (L) x 40mm (W)">
+                <Textarea
+                  value={current.specs ?? ''}
+                  onChange={(e) => update(current.id, { specs: e.target.value })}
+                  placeholder={'Dimension: 60mm (L) x 40mm (W)\nFont Type: Calibri'}
                 />
               </Field>
               <Field label="Role access">
@@ -352,8 +388,8 @@ export default function PartEditor({
                 className="w-full"
                 icon="check2"
                 onClick={() => {
-                  if (!current.name.trim() || !current.description.trim()) {
-                    setError('Enter a part name and details.');
+                  if (!current.name.trim()) {
+                    setError('Enter a part name.');
                     return;
                   }
                   setError('');
@@ -383,5 +419,60 @@ export default function PartEditor({
         </div>
       </div>
     </div>
+  );
+}
+
+// A small close-up photo of the part, shown in its hotspot tooltip.
+function PartPhoto({
+  value,
+  onChange,
+  onError,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onError: (msg: string) => void;
+}) {
+  const pick = (f?: File) => {
+    if (f)
+      shrinkImage(f, 480)
+        .then(onChange)
+        .catch((e: Error) => onError(e.message));
+  };
+  return (
+    <Field label="Part photo" hint="Optional close-up shown when the part is opened.">
+      <div className="flex items-center gap-3">
+        {value ? (
+          /* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL image */
+          <img src={value} alt="" className="size-16 shrink-0 rounded-lg border border-line bg-white object-contain" />
+        ) : (
+          <span className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed border-line text-xl text-muted">
+            <I n="image" />
+          </span>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:bg-soft">
+            <I n="upload" /> {value ? 'Replace' : 'Upload'}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(e) => {
+                pick(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {value && (
+            <button
+              type="button"
+              onClick={() => onChange('')}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-danger hover:bg-soft"
+            >
+              <I n="trash" /> Remove
+            </button>
+          )}
+        </div>
+      </div>
+    </Field>
   );
 }

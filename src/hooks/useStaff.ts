@@ -48,7 +48,9 @@ export function useStaff() {
         };
   const open = (p: Product, next: 'view' | 'check' = 'view') => {
     const base = `/${role}`;
-    const target = next === 'check' ? `${base}/check/${p.id}` : `${base}/product/${p.id}`;
+    // Laboratory has no results form: "Check Formulation" opens the product page with the
+    // formulation unlocked, once an approved one-time code has been entered.
+    const target = next === 'check' && role === 'qa' ? `${base}/check/${p.id}` : `${base}/product/${p.id}`;
     window.location.hash = (next === 'check' ? s.unlockExpiry(p.id) > Date.now() : s.canAccess(p))
       ? target
       : `${base}/access/${p.id}?next=${next}`;

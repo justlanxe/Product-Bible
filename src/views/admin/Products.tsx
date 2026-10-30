@@ -60,7 +60,7 @@ export default function Products() {
     },
     {
       key: 'cat',
-      header: 'Category',
+      header: 'Brand',
       sort: (p) => p.category,
       render: (p) => p.category,
     },
@@ -108,7 +108,7 @@ export default function Products() {
         }
       />
       <Toolbar search={q} onSearch={setQ} placeholder="Search by product name or code">
-        <FilterSelect label="Category" value={cat} onChange={setCat} options={settings.categories} />
+        <FilterSelect label="Brand" value={cat} onChange={setCat} options={settings.categories} />
         <FilterSelect
           label="Status"
           value={status}

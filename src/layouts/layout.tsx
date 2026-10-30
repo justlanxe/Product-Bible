@@ -24,7 +24,7 @@ export const navFor = (role: Role, pending: number): NavItem[] => {
     ];
   return [
     { to: b, label: 'Dashboard', icon: 'speedometer2' },
-    { to: `${b}/history`, label: 'History', icon: 'clock-history' },
+    { to: `${b}/products`, label: 'Product List', icon: 'box-seam' },
     { to: `${b}/profile`, label: 'Profile', icon: 'person-circle' },
   ];
 };

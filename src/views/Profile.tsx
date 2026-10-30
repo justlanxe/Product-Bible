@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStore } from '@/lib/store';
-import { ROLE_LABEL } from '@/lib/types';
+import { ROLE_LABEL, type Settings } from '@/lib/types';
 import { Avatar } from '@/layouts/layout';
 import { Badge, Button, Card, CardHead, Field, I, Input, Modal, PageHeader, PasswordField, cx } from '@/components/ui';
 import { Info } from './admin/ProductDetail';
@@ -24,6 +24,16 @@ const toAvatar = (file: File) =>
     img.src = URL.createObjectURL(file);
   });
 
+// The password requirements from System Settings, each with whether `pw` meets it.
+export const passwordRules = (settings: Settings, pw: string): [string, boolean][] => [
+  [`At least ${settings.minPassword} characters`, pw.length >= settings.minPassword],
+  ['An upper case and a lower case letter', /[A-Z]/.test(pw) && /[a-z]/.test(pw)],
+  ['At least one number', /\d/.test(pw)],
+  ...(settings.requireSymbol
+    ? ([['At least one symbol (e.g. @ # !)', /[^A-Za-z0-9]/.test(pw)]] as [string, boolean][])
+    : []),
+];
+
 export default function Profile() {
   const { user, updateProfile, changePassword, settings, toast, log } = useStore();
   const [edit, setEdit] = useState(false);
@@ -36,14 +46,7 @@ export default function Profile() {
   const [curErr, setCurErr] = useState('');
   if (!user) return null;
 
-  const rules: [string, boolean][] = [
-    [`At least ${settings.minPassword} characters`, nw.length >= settings.minPassword],
-    ['An upper case and a lower case letter', /[A-Z]/.test(nw) && /[a-z]/.test(nw)],
-    ['At least one number', /\d/.test(nw)],
-    ...(settings.requireSymbol
-      ? ([['At least one symbol (e.g. @ # !)', /[^A-Za-z0-9]/.test(nw)]] as [string, boolean][])
-      : []),
-  ];
+  const rules = passwordRules(settings, nw);
   const ok = rules.every((r) => r[1]) && nw === cf && !!cur;
 
   const changePw = async () => {

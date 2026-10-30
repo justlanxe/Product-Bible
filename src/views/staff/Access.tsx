@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { navigate } from '@/lib/store';
-import { Alert, Button, Card, Empty, Field, I, Input, OtpInput, PageHeader, ProductImage, Textarea } from '@/components/ui';
+import { Alert, Button, Card, Empty, Field, I, Input, OtpInput, PageHeader, ProductImage } from '@/components/ui';
 import { useStaff } from '@/hooks/useStaff';
 import { useNow } from '@/hooks/useNow';
 
@@ -12,10 +12,9 @@ export default function Access({ id, next }: { id: string; next: string }) {
   const [err, setErr] = useState('');
   const [shake, setShake] = useState(false);
   const [okay, setOkay] = useState(false);
-  const [reason, setReason] = useState('');
   const [cool, setCool] = useState(0);
   const now = useNow();
-  const target = `/${role}/${next === 'check' ? 'check' : 'product'}/${id}`;
+  const target = `/${role}/${next === 'check' && role === 'qa' ? 'check' : 'product'}/${id}`;
 
   useEffect(() => {
     if (cool <= 0) return;
@@ -127,14 +126,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
                   Request a new one-time code to continue.
                 </Alert>
               )}
-              <Field label="Reason for access" required>
-                <Textarea
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Explain why you need access to this item"
-                />
-              </Field>
-              <Button icon="send" className="w-full" disabled={!reason.trim()} onClick={() => requestOtp(id, reason)}>
+              <Button icon="send" className="w-full" onClick={() => requestOtp(id)}>
                 Request Access
               </Button>
               <p className="text-xs text-muted">A Super Admin will review your request and send a one-time code.</p>

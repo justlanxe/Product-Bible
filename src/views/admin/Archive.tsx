@@ -73,7 +73,7 @@ export default function Archive() {
         </div>
       ),
     },
-    { key: 'c', header: 'Category', render: (p) => p.category },
+    { key: 'c', header: 'Brand', render: (p) => p.category },
     { key: 'u', header: 'Last Updated', render: (p) => p.updated },
     { key: 's', header: 'Status', render: () => <Badge status="Archived" /> },
     {

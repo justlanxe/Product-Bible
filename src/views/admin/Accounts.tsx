@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { now, useStore } from '@/lib/store';
+import { DEFAULT_PASSWORD, now, useStore } from '@/lib/store';
 import { includes } from '@/utils/helpers';
 import { Avatar } from '@/layouts/layout';
 import { ROLE_LABEL, type Role, type User } from '@/lib/types';
@@ -15,15 +15,12 @@ import {
   Input,
   Modal,
   PageHeader,
-  PasswordField,
   Select,
   Tabs,
   Toolbar,
   type Col,
 } from '@/components/ui';
 import { Info } from './ProductDetail';
-
-const tempPw = () => 'Opc@' + Math.random().toString(36).slice(2, 8);
 
 function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void }) {
   const { user: me, users, saveUser, toast } = useStore();
@@ -36,7 +33,9 @@ function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void })
         name: '',
         email: '',
         username: '',
-        password: tempPw(),
+        // New accounts start on the default password and must change it at first sign-in.
+        password: DEFAULT_PASSWORD,
+        mustChangePassword: true,
         role: 'qa',
         active: true,
         archived: false,
@@ -54,11 +53,10 @@ function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void })
     if (!f.username.trim()) er.username = 'Enter a username.';
     else if (users.some((u) => u.username.toLowerCase() === f.username.toLowerCase() && u.id !== f.id))
       er.username = 'This username is taken.';
-    if (!edit && f.password.length < 8) er.password = 'Use at least 8 characters.';
     setE(er);
     if (Object.keys(er).length) return;
     saveUser(f, !edit);
-    toast('success', edit ? 'Account successfully updated.' : 'Account successfully created.');
+    toast('success', edit ? 'Account successfully updated.' : `Account created. Temporary password: ${DEFAULT_PASSWORD}`);
     onClose();
   };
   return (
@@ -90,13 +88,8 @@ function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void })
           <Input value={f.username} onChange={(x) => set({ username: x.target.value })} />
         </Field>
         {!edit ? (
-          <Field
-            label="Temporary Password"
-            required
-            error={e.password}
-            hint="The user must change it after first sign-in."
-          >
-            <PasswordField value={f.password} onChange={(v) => set({ password: v })} />
+          <Field label="Temporary Password" hint="The default password. The user must change it at first sign-in.">
+            <Input value={DEFAULT_PASSWORD} readOnly className="font-mono" />
           </Field>
         ) : (
           <Field label="Phone">
@@ -302,12 +295,16 @@ export default function Accounts() {
         title="Reset password?"
         icon="key"
         confirmLabel="Reset password"
-        message={<>A temporary password will be created for {reset?.name}. They must change it at next sign-in.</>}
+        message={
+          <>
+            The password of {reset?.name} will be set to the default <b className="font-mono">{DEFAULT_PASSWORD}</b>. They must
+            choose a new password the next time they sign in.
+          </>
+        }
         onConfirm={() => {
           if (reset) {
-            const t = tempPw();
-            patchUser(reset.id, { password: t }, 'Reset');
-            toast('success', `Password reset. Temporary password: ${t}`);
+            patchUser(reset.id, { password: DEFAULT_PASSWORD, mustChangePassword: true }, 'Reset');
+            toast('success', `Password reset to ${DEFAULT_PASSWORD}. ${reset.name} must change it at next sign-in.`);
           }
         }}
       />

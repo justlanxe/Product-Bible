@@ -195,9 +195,9 @@ export default function Settings() {
           <p className="text-xs text-muted">Saved on this device. Each person can pick their own theme from the top bar.</p>
         </Group>
 
-        <Group title="Categories" icon="tags">
+        <Group title="Brands & Categories" icon="tags">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Product Categories" hint="One per line. Used in product forms and filters.">
+            <Field label="Product Brands" hint="One per line. Used in product forms and filters.">
               <Textarea
                 rows={6}
                 value={s.categories.join('\n')}

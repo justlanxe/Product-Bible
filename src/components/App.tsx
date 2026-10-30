@@ -3,6 +3,7 @@ import { StoreProvider, useStore, homePath } from '@/lib/store';
 import { Shell, NotAuthorized } from '@/layouts/layout';
 import { ToastHost } from '@/components/ui';
 import Login from '@/views/Login';
+import SetPassword from '@/views/SetPassword';
 import Profile from '@/views/Profile';
 import Settings from '@/views/admin/Settings';
 import AdminDashboard from '@/views/admin/Dashboard';
@@ -42,6 +43,7 @@ function Router() {
 
   if (!ready) return null;
   if (!user) return <Login />;
+  if (user.mustChangePassword) return <SetPassword />;
   if (!root) return null;
   if (wrong)
     return (
@@ -72,7 +74,9 @@ function Router() {
   } else {
     if (!page) view = <StaffDashboard />;
     else if (page === 'products') view = <StaffProducts />;
-    else if (page === 'check') view = arg ? <Check key={arg} id={arg} /> : <CheckIndex />;
+    // Laboratory has no results form; its check opens the (OTP-gated) formulation view.
+    else if (page === 'check')
+      view = !arg ? <CheckIndex /> : user.role === 'lab' ? <ProductView id={arg} /> : <Check key={arg} id={arg} />;
     else if (page === 'product' && arg) view = <ProductView id={arg} />;
     else if (page === 'access' && arg) view = <Access key={arg} id={arg} next={next} />;
     else if (page === 'protected') view = <ProtectedList />;

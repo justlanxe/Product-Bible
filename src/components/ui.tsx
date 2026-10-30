@@ -707,7 +707,7 @@ export function FileUpload({
       {value ? (
         <div className="relative overflow-hidden rounded-xl border border-line bg-soft">
           {/* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL images; next/image adds nothing here */}
-          <img src={value} alt="Product preview" className="h-48 w-full object-cover" />
+          <img src={value} alt="Product preview" className="h-48 w-full object-contain" />
           <div className="absolute right-2 top-2 flex gap-1.5">
             <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-card/95 px-3 text-xs font-semibold shadow hover:bg-card">
               <I n="arrow-repeat" /> Replace
