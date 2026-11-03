@@ -48,9 +48,15 @@ async function loadAll(c: SupabaseClient) {
 }
 
 // Account changes that need the secret key go through the server route.
-async function adminApi(method: 'POST' | 'PATCH' | 'DELETE', body: unknown) {
+const adminApi = (method: 'POST' | 'PATCH' | 'DELETE', body: unknown) => serverApi('/api/admin/users', method, body);
+// Supabase Auth emails an approved request's one-time code to the requester, and checks it.
+const emailOtpCode = (id: string): Promise<{ to: string }> => serverApi('/api/otp/email', 'POST', { id });
+const checkOtpCode = (id: string, code: string): Promise<{ ok: boolean }> =>
+  serverApi('/api/otp/verify', 'POST', { id, code });
+
+async function serverApi(path: string, method: 'POST' | 'PATCH' | 'DELETE', body: unknown) {
   const call = (token: string) =>
-    fetch('/api/admin/users', {
+    fetch(path, {
       method,
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
@@ -428,11 +434,16 @@ function useStoreValue() {
 
   // ---- users ----
   // On Supabase, a failed account call undoes the local change.
-  const accountCall = (call: Promise<unknown>, before: User[]) =>
-    call.catch((e: Error) => {
-      setUsers(before);
-      toast('error', `Account change failed: ${e.message}`);
-    });
+  // Resolves true once the server has applied the change; on failure rolls back and says why.
+  const accountCall = (call: Promise<unknown>, before: User[]): Promise<boolean> =>
+    call.then(
+      () => true,
+      (e: Error) => {
+        setUsers(before);
+        toast('error', `Account change failed: ${e.message}`);
+        return false;
+      },
+    );
 
   const saveUser = (u: User, isNew: boolean) => {
     const before = users;
@@ -454,12 +465,12 @@ function useStoreValue() {
       status: 'Success',
     });
   };
-  const patchUser = (id: string, patch: Partial<User>, action: string) => {
+  const patchUser = (id: string, patch: Partial<User>, action: string): Promise<boolean> => {
     const u = users.find((x) => x.id === id);
     const before = users;
     // On Supabase the password lives in Auth only, never in the local user list.
     setUsers((us) => us.map((x) => (x.id === id ? { ...x, ...patch, password: '' } : x)));
-    if (sb) accountCall(adminApi('PATCH', { id, patch }), before);
+    const done = sb ? accountCall(adminApi('PATCH', { id, patch }), before) : Promise.resolve(true);
     if (u)
       log({
         ...actor(),
@@ -468,6 +479,7 @@ function useStoreValue() {
         description: `Super Admin ${({ Reset: 'reset the password of', Activate: 'activated', Deactivate: 'deactivated', Archive: 'archived', Restore: 'restored' } as Record<string, string>)[action] ?? action.toLowerCase()} account ${u.username}.`,
         status: 'Warning',
       });
+    return done;
   };
   const deleteUser = (id: string) => {
     const u = users.find((x) => x.id === id);
@@ -493,35 +505,46 @@ function useStoreValue() {
   };
 
   // ---- protection ----
-  // Product access and protected hotspot details are unlocked separately, each by its own OTP.
-  const unlockKey = (pid: string, scope: OtpScope = 'product') =>
-    scope === 'product' ? `${userId}:${pid}` : `${userId}:${pid}:${scope}`;
-  const unlockExpiry = (pid: string, scope: OtpScope = 'product') => unlocks[unlockKey(pid, scope)] ?? 0;
-  const inScope = (r: OtpRequest, scope: OtpScope) => (r.scope ?? 'product') === scope;
+  // Product access and each protected hotspot are unlocked separately, each by its own OTP.
+  // `hid` names the one hotspot for scope 'hotspot'.
+  const unlockKey = (pid: string, scope: OtpScope = 'product', hid = '') =>
+    scope === 'product' ? `${userId}:${pid}` : `${userId}:${pid}:${scope}:${hid}`;
+  const unlockExpiry = (pid: string, scope: OtpScope = 'product', hid = '') =>
+    unlocks[unlockKey(pid, scope, hid)] ?? 0;
+  const inScope = (r: OtpRequest, scope: OtpScope, hid = '') =>
+    (r.scope ?? 'product') === scope && (scope !== 'hotspot' || (r.hotspotId ?? '') === hid);
+  // How a request reads in messages: the product code, or the hotspot's name on it.
+  const target = (p: Product | undefined, scope: OtpScope = 'product', hid = '') => {
+    if (scope !== 'hotspot') return p?.code ?? '';
+    const h = [...(p?.hotspots ?? []), ...(p?.boxHotspots ?? [])].find((x) => x.id === hid);
+    return `protected hotspot "${h?.name ?? 'detail'}" of ${p?.code ?? ''}`;
+  };
   const canAccess = (p: Product) =>
     !!user &&
     (user.role === 'admin' ||
       ((p.assignedRole === 'both' || p.assignedRole === user.role) &&
         (!p.assignedUser || p.assignedUser === user.id) &&
         (!p.protect.enabled || unlockExpiry(p.id) > Date.now())));
-  const myRequest = (pid: string, scope: OtpScope = 'product') => {
-    const mine = otp.filter((r) => r.userId === userId && r.productId === pid && inScope(r, scope));
+  const myRequest = (pid: string, scope: OtpScope = 'product', hid = '') => {
+    const mine = otp.filter((r) => r.userId === userId && r.productId === pid && inScope(r, scope, hid));
     return mine.find((r) => !r.used && r.status !== 'Rejected') ?? mine[0];
   };
 
-  const requestOtp = (pid: string, reason = '', scope: OtpScope = 'product') => {
+  const requestOtp = (pid: string, reason = '', scope: OtpScope = 'product', hid = '') => {
     if (!user) return;
     const p = products.find((x) => x.id === pid);
     if (!p) return;
-    if (otp.some((r) => r.userId === user.id && r.productId === pid && inScope(r, scope) && r.status === 'Pending'))
+    if (otp.some((r) => r.userId === user.id && r.productId === pid && inScope(r, scope, hid) && r.status === 'Pending'))
       return;
+    const what = target(p, scope, hid);
     const req: OtpRequest = {
       id: uid('r'),
       userId: user.id,
       productId: pid,
       ...now(),
-      reason: reason || (scope === 'hotspot' ? 'View protected hotspot details' : ''),
+      reason: reason || (scope === 'hotspot' ? `View ${what}` : ''),
       scope,
+      hotspotId: scope === 'hotspot' ? hid : undefined,
       status: 'Pending',
     };
     setOtp((o) => [req, ...o]);
@@ -530,14 +553,14 @@ function useStoreValue() {
       ...actor(),
       action: 'OTP Request',
       module: 'Security',
-      description: `${user.name} requested access to ${scope === 'hotspot' ? 'protected hotspot details of ' : ''}${p.name}.`,
+      description: `${user.name} requested access to ${scope === 'hotspot' ? what : p.name}.`,
       status: 'Warning',
     });
     if (settings.nOtp)
       notify(
         'admin',
         'New OTP request',
-        `${user.name} (${roleName(user.role)}) requested access to ${scope === 'hotspot' ? 'protected hotspot details of ' : ''}${p.code}.`,
+        `${user.name} (${roleName(user.role)}) requested access to ${what}.`,
         'bi-key',
       );
     toast('info', 'Request sent. A Super Admin will review it shortly.');
@@ -546,15 +569,21 @@ function useStoreValue() {
     const r = otp.find((x) => x.id === id);
     if (!r) return;
     const p = products.find((x) => x.id === r.productId);
-    const code = approve ? newOtpCode() : undefined;
+    // On Supabase the code is made and emailed by Supabase Auth, so none is kept here.
+    const code = approve && !sb ? newOtpCode() : undefined;
     const decided = { status: approve ? 'Approved' : 'Rejected', code, decidedAt: stamp() } as const;
     setOtp((o) => o.map((x) => (x.id === id ? { ...x, ...decided } : x)));
-    write('OTP decision', (c) =>
-      c
-        .from('otp_requests')
-        .update({ status: decided.status, code: code ?? null, decided_at: decided.decidedAt })
-        .eq('id', id),
-    );
+    const saved = sb
+      ? Promise.resolve(
+          sb
+            .from('otp_requests')
+            .update({ status: decided.status, code: code ?? null, decided_at: decided.decidedAt })
+            .eq('id', id),
+        ).then(({ error }) => {
+          if (error) toast('error', `OTP decision was not saved: ${error.message}`);
+          return !error;
+        })
+      : Promise.resolve(false);
     const who = users.find((x) => x.id === r.userId);
     log({
       ...actor(),
@@ -563,65 +592,87 @@ function useStoreValue() {
       description: `Super Admin ${approve ? 'approved' : 'rejected'} OTP request from ${who?.name} for ${p?.name}.`,
       status: approve ? 'Success' : 'Failed',
     });
-    const what = r.scope === 'hotspot' ? `protected hotspot details of ${p?.code}` : p?.code;
+    const what = target(p, r.scope, r.hotspotId);
+    // Only the requester gets the notice; the code itself goes to their email, never the bell.
     notify(
       r.userId,
-      approve ? 'OTP approved' : 'OTP rejected',
+      approve ? 'Access approved' : 'OTP rejected',
       approve
-        ? `Access to ${what} approved. Your one-time code is ${code}.`
+        ? `Your request for ${what} was approved. Check your email (${who?.email}) for the one-time code.`
         : `Your request for ${what} was rejected.`,
       approve ? 'bi-unlock' : 'bi-x-circle',
     );
-    toast(
-      approve ? 'success' : 'info',
-      approve ? 'Request approved. A one-time code was sent to the user.' : 'Request rejected.',
-    );
+    if (!approve) return toast('info', 'Request rejected.');
+    saved
+      .then((ok) => {
+        if (!ok) throw new Error('the approval was not saved');
+        return emailOtpCode(id);
+      })
+      .then(
+        ({ to }) => toast('success', `Request approved. The one-time code was emailed to ${to}.`),
+        (e: Error) => toast('error', `Request approved, but the code could not be emailed: ${e.message}`),
+      );
   };
-  const resendOtp = (pid: string, scope: OtpScope = 'product') => {
+  const resendOtp = (pid: string, scope: OtpScope = 'product', hid = '') => {
     const r = otp.find(
-      (x) => x.userId === userId && x.productId === pid && inScope(x, scope) && x.status === 'Approved' && !x.used,
+      (x) => x.userId === userId && x.productId === pid && inScope(x, scope, hid) && x.status === 'Approved' && !x.used,
     );
-    const p = products.find((x) => x.id === pid);
-    if (r && p && user) notify(user.id, 'OTP re-sent', `Your one-time code for ${p.code} is ${r.code}.`, 'bi-key');
-    toast('info', 'A new copy of your code was sent to your notifications.');
+    if (!r || !sb) return toast('error', 'There is no active code to resend.');
+    emailOtpCode(r.id).then(
+      ({ to }) => toast('info', `Your code was sent again to ${to}.`),
+      (e: Error) => toast('error', `The code could not be emailed: ${e.message}`),
+    );
   };
-  const verifyOtp = (
+  const verifyOtp = async (
     pid: string,
     code: string,
     scope: OtpScope = 'product',
-  ): {
+    hid = '',
+  ): Promise<{
     ok: boolean;
     left: number;
     lockedOut: boolean;
-  } => {
+  }> => {
     const p = products.find((x) => x.id === pid);
     if (!p || !user) return { ok: false, left: 0, lockedOut: false };
     const max = 3;
-    const req = otp.find(
+    const live = otp.find(
       (r) =>
         r.userId === user.id &&
         r.productId === pid &&
-        inScope(r, scope) &&
+        inScope(r, scope, hid) &&
         r.status === 'Approved' &&
         !r.used &&
-        r.code === code &&
         !!r.decidedAt &&
         Date.now() - new Date(r.decidedAt.replace(' ', 'T')).getTime() < settings.otpExpiryMinutes * 60000,
     );
     // The product's static access code only opens the product, never protected hotspot details.
     const accessOk = scope === 'product' && !p.protect.otp && code === p.protect.accessCode;
+    let req: OtpRequest | undefined;
+    if (live && !accessOk) {
+      if (!sb) req = live.code === code ? live : undefined;
+      else {
+        const res = await checkOtpCode(live.id, code).catch((e: Error) => {
+          toast('error', `The code could not be checked: ${e.message}`);
+          return null;
+        });
+        if (!res) return { ok: false, left: attemptsLeft(pid), lockedOut: false };
+        if (res.ok) req = live;
+      }
+    }
     if (req || accessOk) {
       if (req) {
-        setOtp((o) => o.map((x) => (x.id === req.id ? { ...x, used: true } : x)));
-        write('OTP use', (c) => c.from('otp_requests').update({ used: true }).eq('id', req.id));
+        const used = req.id;
+        // The verify route has already marked it used in Supabase.
+        setOtp((o) => o.map((x) => (x.id === used ? { ...x, used: true } : x)));
       }
-      setUnlocks((u) => ({ ...u, [unlockKey(pid, scope)]: Date.now() + 3600000 }));
+      setUnlocks((u) => ({ ...u, [unlockKey(pid, scope, hid)]: Date.now() + 3600000 }));
       setFails((f) => ({ ...f, [pid]: 0 }));
       log({
         ...actor(),
         action: 'OTP Verified',
         module: 'Security',
-        description: `${user.name} verified OTP and unlocked ${scope === 'hotspot' ? 'protected hotspot details of ' : ''}${p.name}.`,
+        description: `${user.name} verified OTP and unlocked ${scope === 'hotspot' ? target(p, scope, hid) : p.name}.`,
         status: 'Success',
       });
       return { ok: true, left: max, lockedOut: false };

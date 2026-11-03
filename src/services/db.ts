@@ -46,10 +46,12 @@ export const toOtp = (r: Row): OtpRequest => ({
   id: r.id as string, userId: r.user_id as string, productId: r.product_id as string, date: r.date as string, time: r.time as string,
   status: r.status as OtpRequest['status'], code: (r.code as string | null) ?? undefined,
   decidedAt: (r.decided_at as string | null) ?? undefined, used: r.used as boolean, reason: (r.reason as string | null) ?? '', scope: (r.scope as OtpRequest['scope']) ?? 'product',
+  hotspotId: (r.hotspot_id as string | null) ?? undefined,
 });
 export const fromOtp = (o: OtpRequest) => ({
   id: o.id, user_id: o.userId, product_id: o.productId, date: o.date, time: o.time, status: o.status,
   code: o.code ?? null, decided_at: o.decidedAt ?? null, used: o.used ?? false, reason: o.reason ?? '', scope: o.scope ?? 'product',
+  hotspot_id: o.hotspotId ?? null,
 });
 
 export const toVerification = (r: Row): Verification => ({

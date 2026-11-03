@@ -129,6 +129,7 @@ export default function Accounts() {
   const [view, setView] = useState<User | null>(null);
   const [toggle, setToggle] = useState<User | null>(null);
   const [reset, setReset] = useState<User | null>(null);
+  const [resetDone, setResetDone] = useState<User | null>(null);
   const [arch, setArch] = useState<User | null>(null);
 
   const live = users.filter((u) => !u.archived);
@@ -302,12 +303,30 @@ export default function Accounts() {
           </>
         }
         onConfirm={() => {
-          if (reset) {
-            patchUser(reset.id, { password: DEFAULT_PASSWORD, mustChangePassword: true }, 'Reset');
-            toast('success', `Password reset to ${DEFAULT_PASSWORD}. ${reset.name} must change it at next sign-in.`);
-          }
+          const u = reset;
+          if (!u) return;
+          // Show the success dialog right away; take it back if the server rejects the reset.
+          setResetDone(u);
+          patchUser(u.id, { password: DEFAULT_PASSWORD, mustChangePassword: true }, 'Reset').then(
+            (ok) => ok || setResetDone(null),
+          );
         }}
       />
+      {/* Closed only with Confirm: no X, Escape or outside click. */}
+      <Modal
+        open={!!resetDone}
+        onClose={() => setResetDone(null)}
+        dismissable={false}
+        title="Password reset successfully"
+        icon="check-circle"
+        size="sm"
+        footer={<Button onClick={() => setResetDone(null)}>Confirm</Button>}
+      >
+        <p className="text-sm leading-relaxed text-muted">
+          The password of {resetDone?.name} is now the default <b className="font-mono text-fg">{DEFAULT_PASSWORD}</b>.
+          They must choose a new password the next time they sign in.
+        </p>
+      </Modal>
       <Confirm
         open={!!arch}
         onClose={() => setArch(null)}

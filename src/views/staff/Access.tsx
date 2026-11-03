@@ -12,6 +12,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
   const [err, setErr] = useState('');
   const [shake, setShake] = useState(false);
   const [okay, setOkay] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [cool, setCool] = useState(0);
   const now = useNow();
   const target = `/${role}/${next === 'check' && role === 'qa' ? 'check' : 'product'}/${id}`;
@@ -56,9 +57,11 @@ export default function Access({ id, next }: { id: string; next: string }) {
         ? 'wait'
         : 'enter';
 
-  const submit = () => {
+  const submit = async () => {
     if (code.length < 6) return setErr('Please enter the 6-digit code.');
-    const r = verifyOtp(id, code);
+    setBusy(true);
+    const r = await verifyOtp(id, code);
+    setBusy(false);
     if (r.ok) {
       setOkay(true);
       toast('success', 'Access granted. This product stays unlocked for 1 hour.');
@@ -76,7 +79,8 @@ export default function Access({ id, next }: { id: string; next: string }) {
   };
   const resend = () => {
     resendOtp(id);
-    setCool(30);
+    // Supabase allows one code email per address every 60 seconds.
+    setCool(60);
   };
 
   return (
@@ -158,8 +162,8 @@ export default function Access({ id, next }: { id: string; next: string }) {
               </p>
               {left === 1 && !err && <Alert kind="warning">Final attempt. Another wrong code will log you out.</Alert>}
               <div className="flex flex-col gap-2 sm:flex-row">
-                <Button className="flex-1" icon="check2-circle" onClick={submit} disabled={code.length < 6}>
-                  Verify
+                <Button className="flex-1" icon="check2-circle" onClick={submit} disabled={code.length < 6 || busy}>
+                  {busy ? 'Checking…' : 'Verify'}
                 </Button>
                 <Button variant="outline" onClick={() => navigate(`/${role}/protected`)}>
                   Cancel
@@ -175,7 +179,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
                 </button>
               )}
               {stage === 'enter' && (
-                <p className="text-xs text-muted">Your code was sent to your notifications bell.</p>
+                <p className="text-xs text-muted">Your code was sent to the email address on your profile.</p>
               )}
             </div>
           )}

@@ -49,21 +49,30 @@ function ProtectedModal({
   open,
   onClose,
   productId,
+  hid,
   name,
 }: {
   open: boolean;
   onClose: () => void;
   productId: string;
+  // The one hotspot this request, approval and code are for.
+  hid: string;
   name: string;
 }) {
-  const { user, myRequest, requestOtp, verifyOtp, attemptsLeft, resendOtp, log, toast } = useStore();
+  const { user, myRequest, requestOtp, verifyOtp, attemptsLeft, resendOtp, log, toast, settings } = useStore();
+  const now = useNow();
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
-  const req = myRequest(productId, 'hotspot');
-  const stage = !req || req.status === 'Rejected' || req.used ? 'request' : req.status === 'Pending' ? 'wait' : 'enter';
+  const req = myRequest(productId, 'hotspot', hid);
+  // An old approval past its expiry needs a fresh request and a new Super Admin approval.
+  const expired =
+    req?.status === 'Approved' &&
+    (!req.decidedAt || now - new Date(req.decidedAt.replace(' ', 'T')).getTime() >= settings.otpExpiryMinutes * 60000);
+  const stage =
+    !req || req.status === 'Rejected' || req.used || expired ? 'request' : req.status === 'Pending' ? 'wait' : 'enter';
   const left = attemptsLeft(productId);
-  const go = () => {
-    const r = verifyOtp(productId, code, 'hotspot');
+  const go = async () => {
+    const r = await verifyOtp(productId, code, 'hotspot', hid);
     if (r.ok) {
       log({
         user: user!.name,
@@ -93,8 +102,12 @@ function ProtectedModal({
         </p>
         {stage === 'request' && (
           <>
+            {expired && <Alert kind="warning" title="Access code expired">Request a new one-time code to continue.</Alert>}
+            {req?.status === 'Rejected' && (
+              <Alert kind="error" title="Request rejected">Your last request was rejected. You can send a new one.</Alert>
+            )}
             <Alert kind="info">A Super Admin must approve your request first.</Alert>
-            <Button className="w-full" icon="send" onClick={() => requestOtp(productId, '', 'hotspot')}>
+            <Button className="w-full" icon="send" onClick={() => requestOtp(productId, '', 'hotspot', hid)}>
               Request OTP
             </Button>
           </>
@@ -106,6 +119,9 @@ function ProtectedModal({
         )}
         {stage === 'enter' && (
           <>
+            <Alert kind="success" title="Approved by Super Admin">
+              Enter the one-time code sent to your registered email.
+            </Alert>
             <Field label="Enter the 6-digit OTP" error={err}>
               <OtpInput
                 value={code}
@@ -123,7 +139,7 @@ function ProtectedModal({
               <Button className="flex-1" icon="check2-circle" disabled={code.length < 6} onClick={go}>
                 Verify
               </Button>
-              <Button variant="outline" onClick={() => resendOtp(productId, 'hotspot')}>
+              <Button variant="outline" onClick={() => resendOtp(productId, 'hotspot', hid)}>
                 Resend
               </Button>
             </div>
@@ -168,8 +184,8 @@ export function HotspotViewer({
   const [pinned, setPinned] = useState(false);
   const [verify, setVerify] = useState<Hotspot | null>(null);
   const ptr = useRef('mouse');
-  // Protected details need their own OTP; unlocking the product itself does not reveal them.
-  const unlocked = role === 'admin' || unlockExpiry(productId, 'hotspot') > now;
+  // Each protected detail needs its own OTP; unlocking the product or another detail does not reveal it.
+  const unlocked = (h: Hotspot) => role === 'admin' || unlockExpiry(productId, 'hotspot', h.id) > now;
 
   useEffect(() => {
     const close = () => {
@@ -204,7 +220,7 @@ export function HotspotViewer({
         {list.map((h) => {
           const idx = hotspots.indexOf(h) + 1;
           const active = open === h.id;
-          const shown = !h.protected || unlocked;
+          const shown = !h.protected || unlocked(h);
           const hx =
             h.x < 35 ? 'left-0 -translate-x-3' : h.x > 65 ? 'right-0 translate-x-3' : 'left-1/2 -translate-x-1/2';
           const vy = h.y > 55 ? 'bottom-full mb-3' : 'top-full mt-3';
@@ -301,7 +317,9 @@ export function HotspotViewer({
           {list.length} interactive detail{list.length > 1 ? 's' : ''}. Hover over, or tap, a marker to learn more.
         </p>
       )}
-      {verify && <ProtectedModal open onClose={() => setVerify(null)} productId={productId} name={verify.name} />}
+      {verify && (
+        <ProtectedModal open onClose={() => setVerify(null)} productId={productId} hid={verify.id} name={verify.name} />
+      )}
     </div>
   );
 }

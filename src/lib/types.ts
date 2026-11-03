@@ -134,8 +134,10 @@ export interface OtpRequest {
   decidedAt?: string;
   used?: boolean;
   reason?: string;
-  // 'product' opens the product; 'hotspot' only reveals its protected image details.
+  // 'product' opens the product; 'hotspot' only reveals one protected image detail.
   scope?: OtpScope;
+  // For a 'hotspot' request: the one hotspot it opens.
+  hotspotId?: string;
 }
 
 export interface Verification {

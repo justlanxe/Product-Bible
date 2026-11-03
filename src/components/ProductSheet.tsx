@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { HotspotViewer, canSee } from '@/components/hotspots';
 import { useStore } from '@/lib/store';
 import { useImageRatio } from '@/hooks/useImageRatio';
-import { useNow } from '@/hooks/useNow';
 import { Card, CardHead, ProductImage, cx } from '@/components/ui';
 import {
   FORMULA_KINDS,
@@ -84,7 +83,7 @@ export function ProductGallery({
       )}
       {callouts ? (
         <div className="flex w-full min-w-0 flex-1 justify-center">
-          <SheetCallouts key={cur.id} hotspots={cur.hotspots} productId={p.id} ratio={ratio} active={active}>
+          <SheetCallouts key={cur.id} hotspots={cur.hotspots} ratio={ratio} active={active}>
             {viewer}
           </SheetCallouts>
         </div>
@@ -99,7 +98,9 @@ export function ProductGallery({
 }
 
 // Parts with sheet details get a card beside the image.
-const hasCard = (h: Hotspot) => !!(h.photo || h.itemCode || h.packagingType);
+// Public parts with sheet details get a card beside the image. Protected parts never do: their
+// details open in the marker's own popup, once that part's OTP is verified.
+const hasCard = (h: Hotspot) => !h.protected && !!(h.photo || h.itemCode || h.packagingType);
 
 type Line = { id: string; x1: number; y1: number; x2: number; y2: number };
 
@@ -107,23 +108,18 @@ type Line = { id: string; x1: number; y1: number; x2: number; y2: number };
 // the image, joined by a line to its box on the image. Cards sit on the side nearer their part.
 function SheetCallouts({
   hotspots,
-  productId,
   ratio,
   active,
   children,
 }: {
   hotspots: Hotspot[];
-  productId: string;
   ratio: number;
   active: string | null;
   children: ReactNode;
 }) {
-  const { user, unlockExpiry } = useStore();
+  const { user } = useStore();
   const role = user!.role;
-  const now = useNow();
-  // A locked protected part gets no card: its marker keeps the tooltip with the OTP request.
-  const unlocked = role === 'admin' || unlockExpiry(productId, 'hotspot') > now;
-  const parts = hotspots.filter((h) => canSee(h, role) && hasCard(h) && (!h.protected || unlocked));
+  const parts = hotspots.filter((h) => canSee(h, role) && hasCard(h));
   const onLeft = (h: Hotspot) => h.x + (h.width ?? 0) / 2 < 50;
   const byY = (a: Hotspot, b: Hotspot) => a.y - b.y;
   const left = parts.filter(onLeft).sort(byY);

@@ -28,6 +28,9 @@ export default function OtpApprovals() {
 
   const who = (r: OtpRequest) => users.find((u) => u.id === r.userId);
   const prod = (r: OtpRequest) => products.find((p) => p.id === r.productId);
+  // The one hotspot a hotspot request is for (older requests have none).
+  const part = (r: OtpRequest) =>
+    [...(prod(r)?.hotspots ?? []), ...(prod(r)?.boxHotspots ?? [])].find((h) => h.id === r.hotspotId)?.name;
   const count = (s: string) => otp.filter((r) => r.status === s).length;
   const base = tab === 'History' ? otp.filter((r) => r.status !== 'Pending') : otp.filter((r) => r.status === tab);
   const rows = base
@@ -57,7 +60,7 @@ export default function OtpApprovals() {
             {r.scope === 'hotspot' && (
               <span className="inline-flex items-center gap-1 rounded-full bg-warn-tint px-2 py-0.5 text-[11px] font-semibold text-warn">
                 <I n="lock-fill" />
-                Hotspot details
+                {part(r) ? `Hotspot: ${part(r)}` : 'Hotspot details'}
               </span>
             )}
           </div>
@@ -159,7 +162,11 @@ export default function OtpApprovals() {
             <Info label="Requested">
               {view.date} at {view.time}
             </Info>
-            <Info label="Access to">{view.scope === 'hotspot' ? 'Protected hotspot details only' : 'Whole product'}</Info>
+            <Info label="Access to">
+              {view.scope === 'hotspot'
+                ? `Protected hotspot only${part(view) ? `: ${part(view)}` : ''}`
+                : 'Whole product'}
+            </Info>
             <Info label="Status">
               <Badge status={view.status} />
             </Info>
