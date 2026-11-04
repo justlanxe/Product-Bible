@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { navigate, useStore } from '@/lib/store';
 import { assignLabel } from '@/utils/helpers';
-import { SHEET_FIELDS, parseLines } from '@/lib/types';
+import { SHEET_FIELDS } from '@/lib/types';
 import { FormulationPanel, ProductGallery, SheetCard } from '@/components/ProductSheet';
 import {
   Alert,
@@ -27,7 +27,7 @@ export const Info = ({ label, children }: { label: string; children: ReactNode }
 export default function AdminProductDetail({ id }: { id: string }) {
   const { products, users, logs, verifs } = useStore();
   const p = products.find((x) => x.id === id);
-  const [tab, setTab] = useState<'general' | 'qa' | 'lab' | 'protect' | 'activity'>('general');
+  const [tab, setTab] = useState<'general' | 'lab' | 'protect' | 'activity'>('general');
   const [reveal, setReveal] = useState(false);
   if (!p)
     return (
@@ -113,7 +113,6 @@ export default function AdminProductDetail({ id }: { id: string }) {
         onChange={setTab}
         tabs={[
           { id: 'general', label: 'General Information', icon: 'info-circle' },
-          { id: 'qa', label: 'Quality Assurance', icon: 'clipboard-check' },
           { id: 'lab', label: 'Laboratory', icon: 'flask' },
           { id: 'protect', label: 'Protection', icon: 'shield-lock' },
           { id: 'activity', label: 'Activity', icon: 'clock-history', count: events.length },
@@ -124,31 +123,7 @@ export default function AdminProductDetail({ id }: { id: string }) {
           <dl className="grid gap-5 sm:grid-cols-2">
             <Info label="Product Name">{p.name}</Info>
             <Info label="Product Code">{p.code}</Info>
-            <Info label="QA Summary">{p.qa.description}</Info>
             <Info label="Laboratory Summary">{p.lab.description}</Info>
-          </dl>
-        </Card>
-      )}
-      {tab === 'qa' && (
-        <Card>
-          <dl className="grid gap-5 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <Info label="QA Product Description">{p.qa.description}</Info>
-            </div>
-            <Info label="Quality Specifications">{p.qa.specs}</Info>
-            <Info label="Quality Checking Parameters">
-              {parseLines(p.qa.parameters).length ? (
-                <ul className="list-inside list-disc">
-                  {parseLines(p.qa.parameters).map((x) => (
-                    <li key={x}>{x}</li>
-                  ))}
-                </ul>
-              ) : (
-                ''
-              )}
-            </Info>
-            <Info label="Required Inspection Details">{p.qa.inspection}</Info>
-            <Info label="QA Instructions / Remarks">{p.qa.remarks}</Info>
           </dl>
         </Card>
       )}

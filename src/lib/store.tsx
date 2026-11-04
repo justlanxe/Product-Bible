@@ -50,7 +50,8 @@ async function loadAll(c: SupabaseClient) {
 // Account changes that need the secret key go through the server route.
 const adminApi = (method: 'POST' | 'PATCH' | 'DELETE', body: unknown) => serverApi('/api/admin/users', method, body);
 // Supabase Auth emails an approved request's one-time code to the requester, and checks it.
-const emailOtpCode = (id: string): Promise<{ to: string }> => serverApi('/api/otp/email', 'POST', { id });
+// `delay` is set when Supabase's once-a-minute limit means the server sends it a little later.
+const emailOtpCode = (id: string): Promise<{ to: string; delay?: number }> => serverApi('/api/otp/email', 'POST', { id });
 const checkOtpCode = (id: string, code: string): Promise<{ ok: boolean }> =>
   serverApi('/api/otp/verify', 'POST', { id, code });
 
@@ -609,7 +610,13 @@ function useStoreValue() {
         return emailOtpCode(id);
       })
       .then(
-        ({ to }) => toast('success', `Request approved. The one-time code was emailed to ${to}.`),
+        ({ to, delay }) =>
+          toast(
+            'success',
+            delay
+              ? `Request approved. The one-time code will be emailed to ${to} in about ${delay} seconds.`
+              : `Request approved. The one-time code was emailed to ${to}.`,
+          ),
         (e: Error) => toast('error', `Request approved, but the code could not be emailed: ${e.message}`),
       );
   };
@@ -619,7 +626,8 @@ function useStoreValue() {
     );
     if (!r || !sb) return toast('error', 'There is no active code to resend.');
     emailOtpCode(r.id).then(
-      ({ to }) => toast('info', `Your code was sent again to ${to}.`),
+      ({ to, delay }) =>
+        toast('info', delay ? `Your code will be sent to ${to} in about ${delay} seconds.` : `Your code was sent again to ${to}.`),
       (e: Error) => toast('error', `The code could not be emailed: ${e.message}`),
     );
   };

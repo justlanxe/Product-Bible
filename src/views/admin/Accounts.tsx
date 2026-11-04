@@ -49,13 +49,16 @@ function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void })
   const save = () => {
     const er: Record<string, string> = {};
     if (!f.name.trim()) er.name = 'Enter the full name.';
-    if (!/^\S+@\S+\.\S+$/.test(f.email)) er.email = 'Enter a valid email address.';
+    const email = f.email.trim();
+    const owner = users.find((u) => u.email.toLowerCase() === email.toLowerCase() && u.id !== f.id);
+    if (!/^\S+@\S+\.\S+$/.test(email)) er.email = 'Enter a valid email address.';
+    else if (owner) er.email = `This email is already used by ${owner.name}. Each account needs its own email.`;
     if (!f.username.trim()) er.username = 'Enter a username.';
     else if (users.some((u) => u.username.toLowerCase() === f.username.toLowerCase() && u.id !== f.id))
       er.username = 'This username is taken.';
     setE(er);
     if (Object.keys(er).length) return;
-    saveUser(f, !edit);
+    saveUser({ ...f, email }, !edit);
     toast('success', edit ? 'Account successfully updated.' : `Account created. Temporary password: ${DEFAULT_PASSWORD}`);
     onClose();
   };

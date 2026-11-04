@@ -223,9 +223,46 @@ export interface Hotspot {
   itemCode?: string;
   packagingType?: string;
   photo?: string;
-  // Extra spec lines, one per line as "Label: value" (e.g. "Font Type: Calibri").
+  // Extra spec lines, one per line as "Label: value" (e.g. "Font Type: Calibri"). A value's
+  // further lines are indented, so "Bold: Left column…\n  Right column…" stays one entry.
   specs?: string;
 }
+
+export interface SpecRow {
+  label: string;
+  value: string;
+}
+export function parseSpecs(text = ''): SpecRow[] {
+  const rows: SpecRow[] = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const i = line.indexOf(':');
+    if (/^\s/.test(line) && rows.length) rows[rows.length - 1].value += `\n${line.trim()}`;
+    else if (i > 0) rows.push({ label: line.slice(0, i).trim(), value: line.slice(i + 1).trim() });
+    else rows.push({ label: '', value: line.trim() });
+  }
+  return rows;
+}
+
+// Back to text: "Label: value" per row, a value's further lines indented. Empty rows are dropped.
+export const formatSpecs = (rows: SpecRow[]) =>
+  rows
+    .filter((r) => r.value.trim())
+    .map((r) => {
+      const [first, ...more] = r.value.trim().split('\n');
+      const head = r.label ? `${r.label}: ${first.trim()}` : first.trim();
+      return [head, ...more.filter((l) => l.trim()).map((l) => `  ${l.trim()}`)].join('\n');
+    })
+    .join('\n');
+
+// The box details a product sheet lists for each part; Bold and Format often take two lines.
+export const BOX_SPECS: { label: string; lines?: number }[] = [
+  { label: 'Dimension' },
+  { label: 'Font Type' },
+  { label: 'Font Size' },
+  { label: 'Bold', lines: 2 },
+  { label: 'Format', lines: 2 },
+];
 
 export const HOTSPOT_VISIBLE: Record<Hotspot['visibleTo'], string> = {
   admin: 'Super Admin',

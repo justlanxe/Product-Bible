@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { useNow } from '@/hooks/useNow';
 import { imageBox, useImageRatio } from '@/hooks/useImageRatio';
-import { HOTSPOT_BEHAVIOR, HOTSPOT_VISIBLE, parseLines, type Hotspot, type Role } from '@/lib/types';
+import { HOTSPOT_BEHAVIOR, HOTSPOT_VISIBLE, parseSpecs, type Hotspot, type Role } from '@/lib/types';
 import {
   Alert,
   Badge,
@@ -157,8 +157,7 @@ export function HotspotViewer({
   productId,
   className,
   watermark = true,
-  onOpenChange,
-  noPopup,
+  clickOnly = false,
 }: {
   image: string;
   alt: string;
@@ -166,32 +165,25 @@ export function HotspotViewer({
   productId: string;
   className?: string;
   watermark?: boolean;
-  // Told which part is open (or null), e.g. to highlight its card beside the image.
-  onOpenChange?: (id: string | null) => void;
-  // Parts whose details are already shown elsewhere (a card beside the image): no tooltip.
-  noPopup?: (h: Hotspot) => boolean;
+  // Details open only when a marker is clicked, whatever each part's hover setting.
+  clickOnly?: boolean;
 }) {
   const { user, unlockExpiry } = useStore();
   const now = useNow();
   const ratio = useImageRatio(image);
   const role = user!.role;
   const list = hotspots.filter((h) => canSee(h, role));
-  const [open, setOpenState] = useState<string | null>(null);
-  const setOpen = (id: string | null) => {
-    setOpenState(id);
-    onOpenChange?.(id);
-  };
+  const [open, setOpen] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
   const [verify, setVerify] = useState<Hotspot | null>(null);
+  // The part whose photo is shown full size.
+  const [zoom, setZoom] = useState<Hotspot | null>(null);
   const ptr = useRef('mouse');
   // Each protected detail needs its own OTP; unlocking the product or another detail does not reveal it.
   const unlocked = (h: Hotspot) => role === 'admin' || unlockExpiry(productId, 'hotspot', h.id) > now;
 
   useEffect(() => {
-    const close = () => {
-      setOpenState(null);
-      onOpenChange?.(null);
-    };
+    const close = () => setOpen(null);
     if (!open) return;
     const down = (e: PointerEvent) => {
       if (!(e.target as HTMLElement).closest('[data-hs]')) {
@@ -211,7 +203,7 @@ export function HotspotViewer({
       document.removeEventListener('pointerdown', down);
       document.removeEventListener('keydown', key);
     };
-  }, [open, onOpenChange]);
+  }, [open]);
 
   return (
     <div className={className}>
@@ -221,6 +213,7 @@ export function HotspotViewer({
           const idx = hotspots.indexOf(h) + 1;
           const active = open === h.id;
           const shown = !h.protected || unlocked(h);
+          const behavior = clickOnly ? 'click' : h.behavior;
           const hx =
             h.x < 35 ? 'left-0 -translate-x-3' : h.x > 65 ? 'right-0 translate-x-3' : 'left-1/2 -translate-x-1/2';
           const vy = h.y > 55 ? 'bottom-full mb-3' : 'top-full mt-3';
@@ -252,13 +245,13 @@ export function HotspotViewer({
                 className="absolute -left-3.5 -top-3.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
                 onPointerEnter={(e) => {
                   ptr.current = e.pointerType;
-                  if (e.pointerType === 'mouse' && h.behavior !== 'click' && !pinned) setOpen(h.id);
+                  if (e.pointerType === 'mouse' && behavior !== 'click' && !pinned) setOpen(h.id);
                 }}
                 onFocus={() => {
-                  if (h.behavior !== 'click' && !pinned) setOpen(h.id);
+                  if (behavior !== 'click' && !pinned) setOpen(h.id);
                 }}
                 onClick={(e) => {
-                  if (ptr.current === 'mouse' && h.behavior === 'hover' && e.detail > 0) return;
+                  if (ptr.current === 'mouse' && behavior === 'hover' && e.detail > 0) return;
                   if (open === h.id && pinned) {
                     setOpen(null);
                     setPinned(false);
@@ -270,7 +263,7 @@ export function HotspotViewer({
               >
                 <Marker h={h} n={idx} active={active} />
               </button>
-              {active && !(shown && noPopup?.(h)) && (
+              {active && (
                 <div
                   role="tooltip"
                   className={cx(
@@ -290,7 +283,7 @@ export function HotspotViewer({
                     {h.category}
                   </div>
                   {shown ? (
-                    <PartDetails h={h} />
+                    <PartDetails h={h} onZoom={() => setZoom(h)} />
                   ) : (
                     <>
                       <p className="flex items-center gap-1.5 text-sm font-semibold text-warn">
@@ -320,32 +313,46 @@ export function HotspotViewer({
       {verify && (
         <ProtectedModal open onClose={() => setVerify(null)} productId={productId} hid={verify.id} name={verify.name} />
       )}
+      {zoom?.photo && (
+        <Modal open onClose={() => setZoom(null)} size="lg" title={zoom.name} icon="image">
+          {/* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL image */}
+          <img src={zoom.photo} alt={zoom.name} className="mx-auto max-h-[75vh] w-full rounded-lg bg-white object-contain" />
+        </Modal>
+      )}
     </div>
   );
 }
 
 // What a part's tooltip shows: its photo, sheet details, description and spec lines.
-function PartDetails({ h }: { h: Hotspot }) {
+function PartDetails({ h, onZoom }: { h: Hotspot; onZoom: () => void }) {
   const rows: [string, string][] = [
     ['Item Code', h.itemCode ?? ''],
     ['Packaging Type', h.packagingType ?? ''],
-    ...parseLines(h.specs ?? '').map((l): [string, string] => {
-      const i = l.indexOf(':');
-      return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l];
-    }),
+    ...parseSpecs(h.specs).map((r): [string, string] => [r.label, r.value]),
   ].filter(([, v]) => v) as [string, string][];
   return (
     <div className="space-y-2">
       {h.photo && (
-        /* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL image */
-        <img src={h.photo} alt={h.name} className="h-28 w-full rounded-lg border border-line bg-white object-contain" />
+        <button
+          type="button"
+          onClick={onZoom}
+          aria-label={`Enlarge photo of ${h.name}`}
+          title="Click to enlarge"
+          className="group relative block w-full cursor-zoom-in rounded-lg"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL image */}
+          <img src={h.photo} alt={h.name} className="h-28 w-full rounded-lg border border-line bg-white object-contain" />
+          <span className="absolute right-1.5 bottom-1.5 grid size-6 place-items-center rounded-md bg-slate-950/60 text-xs text-white opacity-80 group-hover:opacity-100">
+            <I n="zoom-in" />
+          </span>
+        </button>
       )}
       {rows.length > 0 && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
           {rows.map(([k, v], i) => (
             <div key={i} className="contents">
               <dt className="font-semibold text-muted">{k}</dt>
-              <dd className={cx('text-fg', k === 'Item Code' && 'font-mono')}>{v}</dd>
+              <dd className={cx('whitespace-pre-line text-fg', k === 'Item Code' && 'font-mono')}>{v}</dd>
             </div>
           ))}
         </dl>

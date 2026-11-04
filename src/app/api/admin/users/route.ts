@@ -45,12 +45,22 @@ export async function PATCH(request: Request) {
   const { sb, error } = await adminClient(request);
   if (error) return error;
   const { id, patch } = (await request.json()) as { id: string; patch: Partial<User> };
+  if (patch.email) {
+    patch.email = patch.email.trim();
+    // Supabase only answers "Error updating user" when the email is taken, so check first.
+    const { data: taken } = await sb.from('profiles').select('name').ilike('email', patch.email.replace(/[%_\\]/g, '\\$&')).neq('id', id).limit(1);
+    if (taken?.length) return fail(400, `${patch.email} is already used by ${taken[0].name}. Each account needs its own email.`);
+  }
   if (patch.password || patch.email) {
     const { error: e } = await sb.auth.admin.updateUserById(id, {
       ...(patch.password ? { password: patch.password } : {}),
       ...(patch.email ? { email: patch.email, email_confirm: true } : {}),
     });
-    if (e) return fail(400, e.message);
+    if (e)
+      return fail(
+        400,
+        patch.email && e.status === 500 ? `${patch.email} is already used by another account. Each account needs its own email.` : e.message,
+      );
   }
   const { password: _, ...rest } = patch;
   void _;

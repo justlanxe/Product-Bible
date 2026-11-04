@@ -1,23 +1,9 @@
 import { useNow } from '@/hooks/useNow';
 import { navigate } from '@/lib/store';
-import { parseLines } from '@/lib/types';
 import { FormulationPanel, PlainProductImage, ProductGallery, SheetCard } from '@/components/ProductSheet';
-import { Alert, Badge, Button, Card, CardHead, Empty, I, Mono, PageHeader } from '@/components/ui';
+import { Alert, Badge, Button, Card, Empty, I, Mono, PageHeader } from '@/components/ui';
 import { Info } from '../admin/ProductDetail';
 import { formulation, useStaff } from '@/hooks/useStaff';
-
-function List({ items }: { items: string[] }) {
-  return (
-    <ul className="space-y-1.5 text-sm">
-      {items.map((x, i) => (
-        <li key={i} className="flex gap-2">
-          <I n="dot" className="text-brand" />
-          {x}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 export default function ProductView({ id }: { id: string }) {
   const s = useStaff();
@@ -59,7 +45,6 @@ export default function ProductView({ id }: { id: string }) {
   const left = unlockExpiry(p.id) - now;
   const mm = Math.max(0, Math.floor(left / 60000));
   const ss = Math.max(0, Math.floor((left % 60000) / 1000));
-  const list = (t: string) => parseLines(t);
   // Laboratory: the Standard / Special formulation stays hidden until an approved code is entered.
   const unlocked = left > 0;
   const requestAccess = () => navigate(`/${role}/access/${p.id}?next=check`);
@@ -94,9 +79,10 @@ export default function ProductView({ id }: { id: string }) {
       <div className="space-y-6">
         {role === 'qa' ? (
           // QA: the interactive product / box images lead the page, centred; details below.
-          <Card pad={false} className="overflow-hidden">
+          // Not overflow-hidden: a part's popup may reach past the card edge.
+          <Card pad={false}>
             <div className="mx-auto w-full max-w-7xl p-4 pb-0 sm:p-6 sm:pb-0">
-              <ProductGallery p={p} callouts />
+              <ProductGallery p={p} pinned clickOnly />
             </div>
             <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-center gap-x-10 gap-y-3 p-5 text-center">
               <div className="flex items-center gap-2">
@@ -146,30 +132,6 @@ export default function ProductView({ id }: { id: string }) {
         {/* Laboratory sees only the card above; QA gets the checking details. */}
         {role === 'qa' && (
           <div className="space-y-6">
-            <Card>
-              <CardHead title="Overview" icon="info-circle" />
-              <p className="text-sm leading-relaxed">{p.qa.description}</p>
-            </Card>
-            <div className="grid gap-6 md:grid-cols-2">
-              <Card>
-                <CardHead title="Specifications" icon="rulers" />
-                <List items={list(p.qa.specs || p.lab.specs)} />
-              </Card>
-              <Card>
-                <CardHead title="Quality Parameters" icon="check2-square" />
-                <List items={list(p.qa.parameters)} />
-              </Card>
-            </div>
-            <Card>
-              <CardHead title="Inspection Requirements" icon="search" />
-              <p className="text-sm">{p.qa.inspection || '—'}</p>
-            </Card>
-            {p.qa.remarks && (
-              <Card>
-                <CardHead title="Remarks" icon="chat-left-text" />
-                <p className="text-sm text-muted">{p.qa.remarks}</p>
-              </Card>
-            )}
             <SheetCard p={p} omit={['formulation']} />
           </div>
         )}

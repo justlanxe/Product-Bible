@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { HotspotViewer, canSee } from '@/components/hotspots';
-import { useStore } from '@/lib/store';
+import { useState } from 'react';
+import { HotspotViewer } from '@/components/hotspots';
 import { useImageRatio } from '@/hooks/useImageRatio';
 import { Card, CardHead, ProductImage, cx } from '@/components/ui';
 import {
@@ -8,7 +7,6 @@ import {
   SHEET_FIELDS,
   blankFormulas,
   type FormulaKind,
-  type Hotspot,
   type Product,
   type ProductSheet,
 } from '@/lib/types';
@@ -20,16 +18,17 @@ const SIGNATORIES = new Set(['notedBy', 'preparedBy', 'approvedBy']);
 export function ProductGallery({
   p,
   watermark = true,
-  callouts = false,
+  pinned = false,
+  clickOnly = false,
 }: {
   p: Product;
   watermark?: boolean;
-  // Show each part's photo, item code and packaging type beside the image, like the product sheet.
-  callouts?: boolean;
+  // Keep the Product / Box thumbnails at the left edge, whatever the image's size.
+  pinned?: boolean;
+  // Part details open only when a marker is clicked, never on hover.
+  clickOnly?: boolean;
 }) {
   const [view, setView] = useState<'product' | 'box'>('product');
-  // The part whose marker is open; with callouts its card lifts out instead of a tooltip.
-  const [active, setActive] = useState<string | null>(null);
   const views = [
     { id: 'product' as const, label: 'Product', image: p.image, hotspots: p.hotspots ?? [] },
     ...(p.boxImage ? [{ id: 'box' as const, label: 'Box', image: p.boxImage, hotspots: p.boxHotspots ?? [] }] : []),
@@ -37,24 +36,24 @@ export function ProductGallery({
   const cur = views.find((v) => v.id === view) ?? views[0];
   const ratio = useImageRatio(cur.image);
   const viewer = (
-    <HotspotViewer
-      key={cur.id}
-      image={cur.image}
-      alt={cur.id === 'box' ? `${p.name} box` : p.name}
-      hotspots={cur.hotspots}
-      productId={p.id}
-      watermark={watermark}
-      onOpenChange={callouts ? setActive : undefined}
-      noPopup={callouts ? hasCard : undefined}
-    />
+    // Sized so the whole image fits on screen next to the thumbnails, without scrolling.
+    <div className="min-w-0" style={{ width: `min(100%, calc(62vh * ${ratio}))` }}>
+      <HotspotViewer
+        key={cur.id}
+        image={cur.image}
+        alt={cur.id === 'box' ? `${p.name} box` : p.name}
+        hotspots={cur.hotspots}
+        productId={p.id}
+        watermark={watermark}
+        clickOnly={clickOnly}
+      />
+    </div>
   );
   return (
-    // With callouts the thumbnails stay pinned to the left edge whatever the image's size;
-    // without, they sit right next to the centred image.
     <div
       className={cx(
         'flex flex-col-reverse items-center gap-3 sm:flex-row sm:items-start',
-        callouts ? 'sm:justify-start' : 'sm:justify-center',
+        pinned ? 'sm:justify-start' : 'sm:justify-center',
       )}
     >
       {views.length > 1 && (
@@ -65,10 +64,7 @@ export function ProductGallery({
               type="button"
               role="tab"
               aria-selected={cur.id === v.id}
-              onClick={() => {
-                setView(v.id);
-                setActive(null);
-              }}
+              onClick={() => setView(v.id)}
               className={cx(
                 'w-20 overflow-hidden rounded-lg border-2 bg-white text-center transition',
                 cur.id === v.id ? 'border-brand-2' : 'border-line opacity-70 hover:opacity-100',
@@ -81,169 +77,7 @@ export function ProductGallery({
           ))}
         </div>
       )}
-      {callouts ? (
-        <div className="flex w-full min-w-0 flex-1 justify-center">
-          <SheetCallouts key={cur.id} hotspots={cur.hotspots} ratio={ratio} active={active}>
-            {viewer}
-          </SheetCallouts>
-        </div>
-      ) : (
-        // Sized so the whole image fits on screen next to the thumbnails, without scrolling.
-        <div className="min-w-0" style={{ width: `min(100%, calc(62vh * ${ratio}))` }}>
-          {viewer}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Parts with sheet details get a card beside the image.
-// Public parts with sheet details get a card beside the image. Protected parts never do: their
-// details open in the marker's own popup, once that part's OTP is verified.
-const hasCard = (h: Hotspot) => !h.protected && !!(h.photo || h.itemCode || h.packagingType);
-
-type Line = { id: string; x1: number; y1: number; x2: number; y2: number };
-
-// The product sheet's layout: each part's photo, item code and packaging type in a card beside
-// the image, joined by a line to its box on the image. Cards sit on the side nearer their part.
-function SheetCallouts({
-  hotspots,
-  ratio,
-  active,
-  children,
-}: {
-  hotspots: Hotspot[];
-  ratio: number;
-  active: string | null;
-  children: ReactNode;
-}) {
-  const { user } = useStore();
-  const role = user!.role;
-  const parts = hotspots.filter((h) => canSee(h, role) && hasCard(h));
-  const onLeft = (h: Hotspot) => h.x + (h.width ?? 0) / 2 < 50;
-  const byY = (a: Hotspot, b: Hotspot) => a.y - b.y;
-  const left = parts.filter(onLeft).sort(byY);
-  const right = parts.filter((h) => !onLeft(h)).sort(byY);
-  const wrap = useRef<HTMLDivElement>(null);
-  const [lines, setLines] = useState<Line[]>([]);
-
-  // Measure where each card and its box are, whenever the layout changes size.
-  useEffect(() => {
-    const el = wrap.current;
-    if (!el) return;
-    const measure = () => {
-      const o = el.getBoundingClientRect();
-      const next: Line[] = [];
-      el.querySelectorAll<HTMLElement>('[data-callout]').forEach((card) => {
-        const id = CSS.escape(card.dataset.callout!);
-        const box = el.querySelector(`[data-hs-box="${id}"]`) ?? el.querySelector(`[data-hs-anchor="${id}"]`);
-        if (!box) return;
-        const c = card.getBoundingClientRect();
-        const b = box.getBoundingClientRect();
-        const isLeft = card.dataset.side === 'left';
-        next.push({
-          id: card.dataset.callout!,
-          x1: (isLeft ? c.right : c.left) - o.left,
-          y1: c.top + c.height / 2 - o.top,
-          x2: (isLeft ? b.left : b.right) - o.left,
-          y2: b.top + b.height / 2 - o.top,
-        });
-      });
-      setLines(next);
-    };
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    el.querySelectorAll('[data-callout], [data-hs-anchor]').forEach((x) => ro.observe(x.parentElement ?? x));
-    return () => ro.disconnect();
-  }, [parts.length]);
-
-  const card = (h: Hotspot, side: 'left' | 'right') => {
-    return (
-      <div
-        key={h.id}
-        data-callout={h.id}
-        data-side={side}
-        className={cx(
-          'rounded-xl border bg-card p-3 text-sm transition duration-200 ease-out',
-          active === h.id
-            ? 'relative z-10 scale-105 border-brand-2 shadow-xl ring-2 ring-brand-2'
-            : active
-              ? 'border-line opacity-50 shadow-sm'
-              : 'border-line shadow-sm',
-          active === h.id && (side === 'left' ? '-translate-x-2' : 'translate-x-2'),
-        )}
-      >
-        <div className="flex gap-3">
-          {h.photo && (
-            // eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL image
-            <img src={h.photo} alt="" className="size-20 shrink-0 rounded-lg bg-white object-contain" />
-          )}
-          <div className="min-w-0">
-            <p className="flex items-center gap-1.5 font-semibold">
-              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand-2 text-[11px] text-white">
-                {hotspots.indexOf(h) + 1}
-              </span>
-              {h.name}
-            </p>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
-                {h.itemCode && (
-                  <>
-                    <dt className="font-semibold text-muted">Item Code</dt>
-                    <dd className="font-mono wrap-break-word">{h.itemCode}</dd>
-                  </>
-                )}
-                {h.packagingType && (
-                  <>
-                    <dt className="font-semibold text-muted">Packaging Type</dt>
-                    <dd className="wrap-break-word">{h.packagingType}</dd>
-                  </>
-                )}
-              </dl>
-          </div>
-        </div>
-      </div>
-    );
-  };
-  // No cards to show (e.g. every part is protected and locked): just the image, full size.
-  if (!parts.length)
-    return (
-      <div className="min-w-0" style={{ width: `min(100%, calc(62vh * ${ratio}))` }}>
-        {children}
-      </div>
-    );
-  const column = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-1 lg:content-around lg:self-stretch';
-  return (
-    <div
-      ref={wrap}
-      // The card columns keep at least 14rem; a wide image (the box) shrinks to make room.
-      style={{ '--img-w': `calc(62vh * ${ratio})` } as CSSProperties}
-      className="relative grid w-full min-w-0 items-center gap-x-12 gap-y-4 lg:grid-cols-[minmax(14rem,1fr)_minmax(0,var(--img-w))_minmax(14rem,1fr)]"
-    >
-      <div className={cx(column, 'order-2 lg:order-0')}>{left.map((h) => card(h, 'left'))}</div>
-      <div className="order-1 mx-auto w-[min(100%,var(--img-w))] lg:order-0 lg:w-full">{children}</div>
-      <div className={cx(column, 'order-3 lg:order-0')}>{right.map((h) => card(h, 'right'))}</div>
-      <svg className="pointer-events-none absolute inset-0 hidden size-full overflow-visible text-muted lg:block" aria-hidden="true">
-        {lines.map((l) => (
-          <g key={l.id}>
-            <line
-              x1={l.x1}
-              y1={l.y1}
-              x2={l.x2}
-              y2={l.y2}
-              stroke="currentColor"
-              strokeWidth={active === l.id ? 3 : 2}
-              className={cx('transition-colors', active === l.id ? 'text-brand-2' : active && 'opacity-40')}
-            />
-            <circle
-              cx={l.x2}
-              cy={l.y2}
-              r={active === l.id ? 5 : 3.5}
-              fill="currentColor"
-              className={active === l.id ? 'text-brand-2' : undefined}
-            />
-          </g>
-        ))}
-      </svg>
+      {pinned ? <div className="flex w-full min-w-0 flex-1 justify-center">{viewer}</div> : viewer}
     </div>
   );
 }

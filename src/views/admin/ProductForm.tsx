@@ -1,5 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { navigate, now, useStore } from '@/lib/store';
+import { clearDraft, loadDraft, saveDraft } from '@/lib/formDraft';
 import HotspotEditor from '@/components/PartEditor';
 import { Alert, Badge, Button, Card, Field, I, Input, Modal, PageHeader, Select, Textarea, Toggle, cx } from '@/components/ui';
 import {
@@ -93,6 +94,61 @@ export default function ProductForm({ id }: { id?: string }) {
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const isNew = !existing;
+
+  // Autosave: unsaved work is kept in this browser and comes back, at the same scroll
+  // position, after a reload or restart. It is cleared once the product is saved or discarded.
+  const draftKey = `product:${user?.id}:${id ?? 'new'}`;
+  const [start] = useState(() => JSON.stringify(f));
+  const [restored, setRestored] = useState<number | null>(null);
+  const [ready, setReady] = useState(false);
+  const latest = useRef(f);
+  // Set once the product is saved, so a last pending autosave cannot bring the draft back.
+  const saved = useRef(false);
+  useEffect(() => {
+    latest.current = f;
+  }, [f]);
+  useEffect(() => {
+    let live = true;
+    loadDraft<Product>(draftKey).then((d) => {
+      if (!live) return;
+      // Editing: a draft made from an older version of this product (or from before drafts
+      // recorded their version) is dropped, never restored over newer saved data.
+      if (d && id && d.base !== start) clearDraft(draftKey);
+      else if (d && JSON.stringify(d.data) !== start) {
+        setF(d.data);
+        setRestored(d.at);
+        requestAnimationFrame(() => window.scrollTo(0, d.scrollY));
+      }
+      setReady(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [draftKey, start, id]);
+  useEffect(() => {
+    if (!ready) return;
+    let timer = 0;
+    const persist = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (saved.current) return;
+        if (JSON.stringify(latest.current) === start) clearDraft(draftKey);
+        else saveDraft(draftKey, { data: latest.current, at: Date.now(), scrollY: window.scrollY, base: start });
+      }, 500);
+    };
+    persist();
+    window.addEventListener('scroll', persist, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('scroll', persist);
+    };
+  }, [f, ready, draftKey, start]);
+  const discard = () => {
+    clearDraft(draftKey);
+    setF(JSON.parse(start));
+    setRestored(null);
+    window.scrollTo(0, 0);
+  };
 
   const up = (patch: Partial<Product>) => setF((x) => ({ ...x, ...patch }));
   const prot = (patch: Partial<Product['protect']>) => setF((x) => ({ ...x, protect: { ...x.protect, ...patch } }));
@@ -207,6 +263,8 @@ export default function ProductForm({ id }: { id?: string }) {
         },
         isNew,
       );
+      saved.current = true;
+      clearDraft(draftKey);
       toast(
         'success',
         status === 'Draft' ? 'Draft saved.' : isNew ? 'Product successfully created.' : 'Product successfully updated.',
@@ -239,6 +297,22 @@ export default function ProductForm({ id }: { id?: string }) {
           </Button>
         }
       />
+
+      {restored && (
+        <div className="mb-6">
+          <Alert kind="info" title="Unsaved changes restored">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>
+                Your work from {new Date(restored).toLocaleString()} was brought back. It is kept automatically until
+                you save the product.
+              </span>
+              <Button variant="outline" icon="arrow-counterclockwise" onClick={discard}>
+                Discard changes
+              </Button>
+            </div>
+          </Alert>
+        </div>
+      )}
 
       <div className="space-y-6">
         <Section
@@ -312,6 +386,8 @@ export default function ProductForm({ id }: { id?: string }) {
               onChange={(boxHotspots) => up({ boxHotspots })}
               title="Box part editor"
               imageLabel="Box image"
+              joinable
+              details
             />
           </div>
         </Section>

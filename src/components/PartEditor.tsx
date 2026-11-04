@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useStore } from '@/lib/store';
-import type { Hotspot } from '@/lib/types';
-import { shrinkImage } from '@/utils/image';
+import { BOX_SPECS, formatSpecs, parseSpecs, type Hotspot } from '@/lib/types';
+import { joinImages, shrinkImage } from '@/utils/image';
 import { imageBox, useImageRatio } from '@/hooks/useImageRatio';
 import {
   Alert,
@@ -28,6 +28,8 @@ export default function PartEditor({
   onChange,
   title = 'Product part editor',
   imageLabel = 'Product image',
+  joinable = false,
+  details = false,
 }: {
   image: string;
   onImage: (v: string) => void;
@@ -35,6 +37,10 @@ export default function PartEditor({
   onChange: (h: Hotspot[]) => void;
   title?: string;
   imageLabel?: string;
+  // Offer "Add another side": a second photo joined onto the right, marked up as one image.
+  joinable?: boolean;
+  // Offer the Specifications box (Dimension, Font Type…) for each part.
+  details?: boolean;
 }) {
   const { settings } = useStore();
   const [opened, setOpened] = useState(false);
@@ -60,7 +66,8 @@ export default function PartEditor({
     category: settings.hotspotCategories[0] ?? '',
     behavior: 'both',
     visibleTo: 'both',
-    protected: false,
+    // New parts start protected (OTP required), like the existing product sheets; untick "Requires OTP" to make one public.
+    protected: true,
     x,
     y,
     width: size,
@@ -77,22 +84,58 @@ export default function PartEditor({
       y: Math.max(0, Math.min(100, ((e.clientY - box.top) / box.height) * 100)),
     };
   };
+  // Joins another photo onto the right; existing parts shrink with the old image so they stay in place.
+  const addSide = (file?: File) => {
+    if (!file) return;
+    if (file.size > 5e6) return setError('Image must be smaller than 5 MB.');
+    joinImages(image, file).then(
+      ({ image: joined, share }) => {
+        setError('');
+        onImage(joined);
+        onChange(hotspots.map((h) => ({ ...h, x: h.x * share, width: h.width === undefined ? undefined : h.width * share })));
+      },
+      (e: Error) => setError(e.message),
+    );
+  };
   if (!opened)
     return (
       <div className="space-y-3">
         <FileUpload value={image} onChange={onImage} label={imageLabel} />
-        <Button
-          type="button"
-          variant="outline"
-          icon="bounding-box"
-          disabled={!image}
-          onClick={() => {
-            snapshot.current = hotspots.map((h) => ({ ...h }));
-            setOpened(true);
-          }}
-        >
-          Open Part Editor {hotspots.length ? `(${hotspots.length} part${hotspots.length === 1 ? '' : 's'})` : ''}
-        </Button>
+        {error && <Alert kind="error">{error}</Alert>}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            icon="bounding-box"
+            disabled={!image}
+            onClick={() => {
+              snapshot.current = hotspots.map((h) => ({ ...h }));
+              setOpened(true);
+            }}
+          >
+            Open Part Editor {hotspots.length ? `(${hotspots.length} part${hotspots.length === 1 ? '' : 's'})` : ''}
+          </Button>
+          {joinable && image && (
+            <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-semibold hover:bg-soft focus-within:ring-2 focus-within:ring-brand-2">
+              <I n="layout-split" />
+              Add another side
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) => {
+                  addSide(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          )}
+        </div>
+        {joinable && image && (
+          <p className="text-xs text-muted">
+            Another side of the box is placed to the right of this image, so both can be marked in one Part Editor.
+          </p>
+        )}
       </div>
     );
   return (
@@ -132,7 +175,13 @@ export default function PartEditor({
         }
       />
       {error && <Alert kind="error">{error}</Alert>}
-      <div className="grid items-start gap-4 xl:grid-cols-[auto_minmax(0,1fr)_260px]">
+      {/* With box details, Part information sits under the image across the full width. */}
+      <div
+        className={cx(
+          'grid items-start gap-4',
+          details ? 'xl:grid-cols-[auto_minmax(0,1fr)]' : 'xl:grid-cols-[auto_minmax(0,1fr)_260px]',
+        )}
+      >
         <div className="flex flex-wrap gap-2 xl:flex-col">
           <Button
             type="button"
@@ -319,10 +368,10 @@ export default function PartEditor({
             Drag to move · Drag the corner to resize · Arrow keys to move · Shift + arrows to resize
           </div>
         </div>
-        <div className="space-y-4 rounded-lg border border-line bg-card p-4">
+        <div className={cx('space-y-4 rounded-lg border border-line bg-card p-4', details && 'xl:col-span-2')}>
           <CardHead title="Part information" />
           {current ? (
-            <>
+            <div className={details ? 'grid gap-4 md:grid-cols-2 lg:grid-cols-3' : 'space-y-4'}>
               <Field label="Part name" required>
                 <Input
                   value={current.name}
@@ -350,19 +399,6 @@ export default function PartEditor({
                 onChange={(photo) => update(current.id, { photo })}
                 onError={setError}
               />
-              <Field label="Part details">
-                <Textarea
-                  value={current.description}
-                  onChange={(e) => update(current.id, { description: e.target.value })}
-                />
-              </Field>
-              <Field label="Specifications" hint="One per line, e.g. Dimension: 60mm (L) x 40mm (W)">
-                <Textarea
-                  value={current.specs ?? ''}
-                  onChange={(e) => update(current.id, { specs: e.target.value })}
-                  placeholder={'Dimension: 60mm (L) x 40mm (W)\nFont Type: Calibri'}
-                />
-              </Field>
               <Field label="Role access">
                 <Select
                   value={current.visibleTo}
@@ -378,14 +414,24 @@ export default function PartEditor({
                   <option value="admin">SuperAdmin only</option>
                 </Select>
               </Field>
-              <Toggle
-                label="Requires OTP"
-                checked={current.protected}
-                onChange={(v) => update(current.id, { protected: v })}
-              />
+              <div className={cx(details && 'md:self-end md:pb-2')}>
+                <Toggle
+                  label="Requires OTP"
+                  checked={current.protected}
+                  onChange={(v) => update(current.id, { protected: v })}
+                />
+              </div>
+              {details && (
+                <BoxSpecs
+                  key={current.id}
+                  value={current.specs ?? ''}
+                  onChange={(specs) => update(current.id, { specs })}
+                  className="md:col-span-2 lg:col-span-3"
+                />
+              )}
               <Button
                 type="button"
-                className="w-full"
+                className={details ? 'justify-self-start' : 'w-full'}
                 icon="check2"
                 onClick={() => {
                   if (!current.name.trim()) {
@@ -398,18 +444,22 @@ export default function PartEditor({
               >
                 Save part
               </Button>
-              {saved && <Alert kind="success">Part saved. Save the editor and product to publish.</Alert>}
-            </>
+              {saved && (
+                <div className={cx(details && 'md:col-span-2 lg:col-span-3')}>
+                  <Alert kind="success">Part saved. Save the editor and product to publish.</Alert>
+                </div>
+              )}
+            </div>
           ) : (
             <div className="text-sm text-muted">Select a part, click Add part, or use Rectangle to click or drag a new part on the image.</div>
           )}
-          <div className="space-y-2 border-t border-line pt-3">
+          <div className={cx('border-t border-line pt-3', details ? 'flex flex-wrap gap-2' : 'space-y-2')}>
             {hotspots.map((h, i) => (
               <Button
                 key={h.id}
                 type="button"
                 variant={selected === h.id ? 'secondary' : 'ghost'}
-                className="w-full justify-start!"
+                className={details ? undefined : 'w-full justify-start!'}
                 onClick={() => setSelected(h.id)}
               >
                 {i + 1}. {h.name || 'Unnamed part'}
@@ -417,6 +467,50 @@ export default function PartEditor({
             ))}
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// A box part's specifications, one box per sheet label (Dimension, Font Type…). Saved as the
+// part's spec lines; any other lines already there are kept after these.
+function BoxSpecs({
+  value,
+  onChange,
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  className?: string;
+}) {
+  const known = (label: string) => BOX_SPECS.some((s) => s.label.toLowerCase() === label.toLowerCase());
+  // The boxes' text is kept here as typed, so a new line pressed with Enter is not trimmed away.
+  const [vals, setVals] = useState<Record<string, string>>(() => {
+    const rows = parseSpecs(value);
+    const find = (l: string) => rows.find((r) => r.label.toLowerCase() === l.toLowerCase())?.value ?? '';
+    return Object.fromEntries(BOX_SPECS.map((s) => [s.label, find(s.label)]));
+  });
+  const [others] = useState(() => parseSpecs(value).filter((r) => !known(r.label)));
+  const get = (label: string) => vals[label] ?? '';
+  const set = (label: string, v: string) => {
+    const next = { ...vals, [label]: v };
+    setVals(next);
+    onChange(formatSpecs([...BOX_SPECS.map((s) => ({ label: s.label, value: next[s.label] ?? '' })), ...others]));
+  };
+  return (
+    <div className={cx('rounded-lg border border-line p-3', className)}>
+      <span className="mb-3 block text-sm font-semibold">Specifications</span>
+      {/* Three one-line boxes per row, then the two-line Bold and Format side by side. */}
+      <div className="grid gap-3 sm:grid-cols-6">
+        {BOX_SPECS.map((s) => (
+          <Field key={s.label} label={s.label} className={s.lines ? 'sm:col-span-3' : 'sm:col-span-2'}>
+            {s.lines ? (
+              <Textarea rows={s.lines} value={get(s.label)} onChange={(e) => set(s.label, e.target.value)} />
+            ) : (
+              <Input value={get(s.label)} onChange={(e) => set(s.label, e.target.value)} />
+            )}
+          </Field>
+        ))}
       </div>
     </div>
   );
@@ -432,11 +526,22 @@ function PartPhoto({
   onChange: (v: string) => void;
   onError: (msg: string) => void;
 }) {
+  // Kept up to 1000px so text on labels stays readable when the part is opened.
   const pick = (f?: File) => {
-    if (f)
-      shrinkImage(f, 480)
-        .then(onChange)
-        .catch((e: Error) => onError(e.message));
+    if (!f) return;
+    shrinkImage(f, 1000)
+      .then((url) => {
+        onChange(url);
+        const img = new Image();
+        img.onload = () =>
+          onError(
+            Math.max(img.width, img.height) < 400
+              ? `This photo is only ${img.width} × ${img.height} pixels, so it will look blurry. Upload a larger, sharper photo of the part if you have one.`
+              : '',
+          );
+        img.src = url;
+      })
+      .catch((e: Error) => onError(e.message));
   };
   return (
     <Field label="Part photo" hint="Optional close-up shown when the part is opened.">
