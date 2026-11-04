@@ -496,13 +496,28 @@ function useStoreValue() {
         status: 'Warning',
       });
   };
-  const updateProfile = (patch: Partial<User>) => {
-    if (!user) return;
+  // Resolves false (after saying why) when a new email could not be saved.
+  const updateProfile = async (patch: Partial<User>): Promise<boolean> => {
+    if (!user) return false;
+    const before = users;
     setUsers((us) => us.map((x) => (x.id === user.id ? { ...x, ...patch } : x)));
     const row = db.fromUser({ ...user, ...patch });
+    // A new email also becomes the sign-in email, where one-time codes are sent.
+    if (sb && patch.email !== undefined && patch.email.trim().toLowerCase() !== user.email.toLowerCase()) {
+      const ok = await serverApi('/api/profile/email', 'PATCH', { email: patch.email }).then(
+        () => true,
+        (e: Error) => {
+          setUsers(before);
+          toast('error', `Profile was not saved: ${e.message}`);
+          return false;
+        },
+      );
+      if (!ok) return false;
+    }
     write('Profile', (c) =>
-      c.from('profiles').update({ name: row.name, email: row.email, phone: row.phone, photo: row.photo }).eq('id', user.id),
+      c.from('profiles').update({ name: row.name, phone: row.phone, photo: row.photo }).eq('id', user.id),
     );
+    return true;
   };
 
   // ---- protection ----
@@ -643,7 +658,8 @@ function useStoreValue() {
   }> => {
     const p = products.find((x) => x.id === pid);
     if (!p || !user) return { ok: false, left: 0, lockedOut: false };
-    const max = 3;
+    // The product's own limit (1-5), else the system default; the same number attemptsLeft counts down from.
+    const max = p.protect.maxAttempts || settings.otpAttempts;
     const live = otp.find(
       (r) =>
         r.userId === user.id &&
@@ -711,7 +727,7 @@ function useStoreValue() {
     return { ok: false, left: max - n, lockedOut: false };
   };
   const attemptsLeft = (pid: string) =>
-    (products.find((x) => x.id === pid)?.protect.maxAttempts ?? settings.otpAttempts) - (fails[pid] ?? 0);
+    (products.find((x) => x.id === pid)?.protect.maxAttempts || settings.otpAttempts) - (fails[pid] ?? 0);
 
   // ---- verification ----
   const saveVerification = (v: Verification) => {

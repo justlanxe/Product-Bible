@@ -173,8 +173,8 @@ export default function Profile() {
             <Button
               icon="check2"
               disabled={!name.trim() || !/^\S+@\S+\.\S+$/.test(email)}
-              onClick={() => {
-                updateProfile({ name: name.trim(), email, phone });
+              onClick={async () => {
+                if (!(await updateProfile({ name: name.trim(), email: email.trim(), phone }))) return;
                 setEdit(false);
                 toast('success', 'Profile successfully updated.');
               }}

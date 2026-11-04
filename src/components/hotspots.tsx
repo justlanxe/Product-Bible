@@ -63,6 +63,8 @@ function ProtectedModal({
   const now = useNow();
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
+  // While the code is being checked, so a double click does not send it twice.
+  const [busy, setBusy] = useState(false);
   const req = myRequest(productId, 'hotspot', hid);
   // An old approval past its expiry needs a fresh request and a new Super Admin approval.
   const expired =
@@ -72,7 +74,9 @@ function ProtectedModal({
     !req || req.status === 'Rejected' || req.used || expired ? 'request' : req.status === 'Pending' ? 'wait' : 'enter';
   const left = attemptsLeft(productId);
   const go = async () => {
+    setBusy(true);
     const r = await verifyOtp(productId, code, 'hotspot', hid);
+    setBusy(false);
     if (r.ok) {
       log({
         user: user!.name,
@@ -136,8 +140,8 @@ function ProtectedModal({
               Attempts remaining: {left}
             </p>
             <div className="flex gap-2">
-              <Button className="flex-1" icon="check2-circle" disabled={code.length < 6} onClick={go}>
-                Verify
+              <Button className="flex-1" icon="check2-circle" disabled={code.length < 6 || busy} onClick={go}>
+                {busy ? 'Checking…' : 'Verify'}
               </Button>
               <Button variant="outline" onClick={() => resendOtp(productId, 'hotspot', hid)}>
                 Resend
