@@ -12,6 +12,8 @@ import ProductForm from '@/views/admin/ProductForm';
 import ProductDetail from '@/views/admin/ProductDetail';
 import Accounts from '@/views/admin/Accounts';
 import OtpApprovals from '@/views/admin/OtpApprovals';
+import Logs from '@/views/admin/Logs';
+import Archive from '@/views/admin/Archive';
 import StaffDashboard from '@/views/staff/Dashboard';
 import { StaffProducts, CheckIndex, ProtectedList, History } from '@/views/staff/Lists';
 import Access from '@/views/staff/Access';
@@ -69,6 +71,8 @@ function Router() {
       );
     else if (page === 'accounts') view = <Accounts />;
     else if (page === 'otp') view = <OtpApprovals />;
+    else if (page === 'logs') view = <Logs />;
+    else if (page === 'archive') view = <Archive />;
     else if (page === 'settings') view = <Settings />;
     else if (page === 'profile') view = <Profile />;
   } else {

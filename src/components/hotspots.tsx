@@ -311,7 +311,8 @@ export function HotspotViewer({
       {list.length > 0 && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
           <I n="info-circle" />
-          {list.length} interactive detail{list.length > 1 ? 's' : ''}. Hover over, or tap, a marker to learn more.
+          {list.length} interactive detail{list.length > 1 ? 's' : ''}.{' '}
+          {clickOnly ? 'Click a marker to see its details.' : 'Hover over, or tap, a marker to learn more.'}
         </p>
       )}
       {verify && (

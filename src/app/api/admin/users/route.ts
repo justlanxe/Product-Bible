@@ -18,7 +18,7 @@ async function adminClient(request: Request) {
   if (!data.user) return { error: fail(401, 'Not signed in.') };
   const { data: me } = await sb.from('profiles').select('role, active, archived').eq('id', data.user.id).single();
   if (!me || me.role !== 'admin' || !me.active || me.archived) return { error: fail(403, 'Only a Super Admin can manage accounts.') };
-  return { sb };
+  return { sb, me: data.user.id };
 }
 
 // Profile columns for just the fields present in a partial update.
@@ -73,9 +73,11 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { sb, error } = await adminClient(request);
+  const { sb, me, error } = await adminClient(request);
   if (error) return error;
   const { id } = (await request.json()) as { id: string };
+  // A Super Admin cannot delete their own account, so the system is never left without one.
+  if (id === me) return fail(400, 'You cannot delete your own account.');
   const { error: e } = await sb.auth.admin.deleteUser(id);
   if (e) return fail(400, e.message);
   return Response.json({ ok: true });

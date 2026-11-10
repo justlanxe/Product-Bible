@@ -19,6 +19,8 @@ export const navFor = (role: Role, pending: number): NavItem[] => {
       { to: `${b}/products`, label: 'Products', icon: 'box-seam' },
       { to: `${b}/accounts`, label: 'Users', icon: 'people' },
       { to: `${b}/otp`, label: 'OTP Approvals', icon: 'key', badge: pending },
+      { to: `${b}/logs`, label: 'Activity Logs', icon: 'clock-history' },
+      { to: `${b}/archive`, label: 'Archive', icon: 'archive' },
       { to: `${b}/settings`, label: 'System Settings', icon: 'gear' },
       { to: `${b}/profile`, label: 'Profile', icon: 'person-circle' },
     ];

@@ -143,7 +143,10 @@ export interface OtpRequest {
 export interface Verification {
   id: string;
   productId: string;
+  // Empty once the account is deleted; the record stays, under userName.
   userId: string;
+  // The checker's name, kept by the database so the record reads correctly after the account is gone.
+  userName?: string;
   role: 'qa' | 'lab';
   date: string;
   result: Verdict;

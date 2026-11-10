@@ -124,7 +124,7 @@ function UserForm({ edit, onClose }: { edit: User | null; onClose: () => void })
 }
 
 export default function Accounts() {
-  const { user: me, users, patchUser, toast } = useStore();
+  const { user: me, users, patchUser, deleteUser, toast } = useStore();
   const [tab, setTab] = useState<'all' | 'active' | 'inactive'>('all');
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
@@ -133,7 +133,7 @@ export default function Accounts() {
   const [toggle, setToggle] = useState<User | null>(null);
   const [reset, setReset] = useState<User | null>(null);
   const [resetDone, setResetDone] = useState<User | null>(null);
-  const [arch, setArch] = useState<User | null>(null);
+  const [del, setDel] = useState<User | null>(null);
 
   const live = users.filter((u) => !u.archived);
   const byTab = live.filter((u) => tab === 'all' || (tab === 'active' ? u.active : !u.active));
@@ -202,6 +202,7 @@ export default function Accounts() {
             />
           )}
           <IconButton icon="key" label="Reset Password" onClick={() => setReset(u)} />
+          {u.id !== me?.id && <IconButton icon="trash" label="Delete" onClick={() => setDel(u)} />}
         </div>
       ),
     },
@@ -331,18 +332,23 @@ export default function Accounts() {
         </p>
       </Modal>
       <Confirm
-        open={!!arch}
-        onClose={() => setArch(null)}
-        title="Archive account?"
-        icon="archive"
-        confirmLabel="Archive"
+        open={!!del}
+        onClose={() => setDel(null)}
+        danger
+        typed="DELETE"
+        title="Delete account?"
+        confirmLabel="Delete forever"
         message={
-          <>{arch?.name} will be moved to the Archive and signed out of all sessions. You can restore it later.</>
+          <>
+            {del?.name}&apos;s account will be erased and they can no longer sign in. This cannot be undone. Their
+            verification records and activity log entries are kept under their name. To block access for now, deactivate
+            the account instead.
+          </>
         }
         onConfirm={() => {
-          if (arch) {
-            patchUser(arch.id, { archived: true, active: false }, 'Archive');
-            toast('success', 'Account archived.');
+          if (del) {
+            deleteUser(del.id);
+            toast('success', 'Account deleted.');
           }
         }}
       />

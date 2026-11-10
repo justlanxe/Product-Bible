@@ -181,7 +181,16 @@ export default function Archive() {
         typed="DELETE"
         title="Permanently delete?"
         confirmLabel="Delete forever"
-        message={<>“{del?.name}” will be erased and cannot be recovered. Linked history stays in the activity log.</>}
+        message={
+          del?.kind === 'user' ? (
+            <>
+              “{del.name}” will be erased and cannot be recovered. Their verification records and activity log
+              entries are kept under their name.
+            </>
+          ) : (
+            <>“{del?.name}” will be erased and cannot be recovered. Linked history stays in the activity log.</>
+          )
+        }
         onConfirm={() => {
           if (!del) return;
           if (del.kind === 'product') deleteProduct(del.id);

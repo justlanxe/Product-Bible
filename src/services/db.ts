@@ -55,12 +55,12 @@ export const fromOtp = (o: OtpRequest) => ({
 });
 
 export const toVerification = (r: Row): Verification => ({
-  id: r.id as string, productId: r.product_id as string, userId: r.user_id as string, role: r.role as Verification['role'],
+  id: r.id as string, productId: r.product_id as string, userId: (r.user_id as string | null) ?? '', userName: (r.user_name as string) || undefined, role: r.role as Verification['role'],
   date: r.date as string, result: r.result as Verification['result'], remarks: r.remarks as string,
   status: r.status as Verification['status'], archived: r.archived as boolean, entries: r.entries as Verification['entries'],
 });
 export const fromVerification = (v: Verification) => ({
-  id: v.id, product_id: v.productId, user_id: v.userId, role: v.role, date: v.date, result: v.result, remarks: v.remarks,
+  id: v.id, product_id: v.productId, user_id: v.userId || null, role: v.role, date: v.date, result: v.result, remarks: v.remarks,
   status: v.status, archived: v.archived, entries: v.entries,
 });
 

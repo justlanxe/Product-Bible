@@ -89,6 +89,7 @@ export default function Products() {
         <div className="flex gap-0.5">
           <IconButton icon="eye" label="View" onClick={() => navigate(`/admin/products/${p.id}`)} />
           <IconButton icon="pencil" label="Edit" onClick={() => navigate(`/admin/products/${p.id}/edit`)} />
+          <IconButton icon="archive" label="Archive" onClick={() => setArch(p)} />
           <IconButton icon="trash" tone="danger" label="Delete" onClick={() => setDel(p)} />
         </div>
       ),

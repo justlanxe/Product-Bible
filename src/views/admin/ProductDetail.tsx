@@ -51,7 +51,7 @@ export default function AdminProductDetail({ id }: { id: string }) {
       .map((v) => ({
         id: v.id,
         when: v.date,
-        who: users.find((u) => u.id === v.userId)?.name ?? '',
+        who: users.find((u) => u.id === v.userId)?.name ?? (v.userName ? `${v.userName} (deleted user)` : 'Deleted user'),
         what: `${v.role === 'qa' ? 'QA' : 'Laboratory'} verification: ${v.result}`,
         status: v.result === 'Passed' ? 'Success' : v.result === 'Failed' ? 'Failed' : 'Warning',
       })),
