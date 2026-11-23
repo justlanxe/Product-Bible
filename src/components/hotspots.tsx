@@ -234,16 +234,6 @@ export function HotspotViewer({
               className={cx('absolute size-0', active ? 'z-30' : 'z-10')}
               style={{ left: `${h.x}%`, top: `${h.y}%` }}
             >
-              {h.width && h.height && (
-                <span
-                  data-hs-box={h.id}
-                  className="pointer-events-none absolute border-2 border-brand-2 bg-brand-2/10"
-                  style={{
-                    width: `${h.width}cqw`,
-                    height: `${h.height}cqh`,
-                  }}
-                />
-              )}
               <button
                 type="button"
                 aria-label={`${h.name}${h.protected && !shown ? ' (protected)' : ''}`}
