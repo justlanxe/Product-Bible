@@ -3,7 +3,7 @@ import { otpServer, fail } from '../shared';
 
 // Sends an approved request's one-time code to the requester's profile email through Supabase Auth.
 // Supabase creates the 6-digit code and emails it; the code is never stored in our tables.
-// The caller must be a Super Admin or the user who made the request.
+// The caller must be an Approver or the user who made the request.
 
 // Long enough to sit out Supabase's per-address wait (60 seconds by default) and retry.
 export const maxDuration = 120;

@@ -503,7 +503,7 @@ export default function ProductForm({ id }: { id?: string }) {
         >
           <div className="sm:col-span-2">
             <Alert kind="info" title="Protected product information requires authorization.">
-              QA and Laboratory users must request and enter a one-time code approved by a Super Admin. Access lasts one
+              QA and Laboratory users must request and enter a one-time code approved by an Approver. Access lasts one
               hour. Too many wrong attempts logs the user out.
             </Alert>
           </div>

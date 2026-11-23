@@ -5,7 +5,6 @@ import type {
   OtpRequest,
   OtpScope,
   Product,
-  ProductApproval,
   Role,
   Settings,
   ThemeMode,
@@ -30,14 +29,14 @@ const stamp = () => {
   return `${n.date} ${n.time}`;
 };
 // The password a Super Admin reset gives an account; the user must change it at next sign-in.
-export const DEFAULT_PASSWORD = 'OPC1985';
+export const DEFAULT_PASSWORD = 'Opc1985!';
 const uid = (p: string) => `${p}-${crypto.randomUUID()}`;
 const newOtpCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
 const NOT_CONFIGURED = 'Supabase is not configured. Add the keys to .env.local and restart the app.';
 
 async function loadAll(c: SupabaseClient) {
-  const [us, pd, ot, vf, lg, nt, st, ap] = await Promise.all([
+  const [us, pd, ot, vf, lg, nt, st] = await Promise.all([
     c.from('profiles').select('*').order('created'),
     c.from('products').select('*').order('created', { ascending: false }),
     c.from('otp_requests').select('*').order('date', { ascending: false }).order('time', { ascending: false }),
@@ -45,10 +44,8 @@ async function loadAll(c: SupabaseClient) {
     c.from('logs').select('*').order('date', { ascending: false }).order('time', { ascending: false }).limit(1000),
     c.from('notices').select('*').order('when_at', { ascending: false }),
     c.from('settings').select('*').maybeSingle(),
-    // Only Super Admins and Approvers can read these; everyone else gets none.
-    c.from('product_approvals').select('*').order('date', { ascending: false }).order('time', { ascending: false }),
   ]);
-  const failed = [us, pd, ot, vf, lg, nt, st, ap].find((r) => r.error);
+  const failed = [us, pd, ot, vf, lg, nt, st].find((r) => r.error);
   if (failed?.error) throw new Error(failed.error.message);
   return {
     users: (us.data ?? []).map(db.toUser),
@@ -58,7 +55,6 @@ async function loadAll(c: SupabaseClient) {
     logs: (lg.data ?? []).map(db.toLog),
     notices: (nt.data ?? []).map(db.toNotice),
     settings: st.data ? db.toSettings(st.data, defaultSettings) : defaultSettings,
-    approvals: (ap.data ?? []).map(db.toApproval),
   };
 }
 
@@ -125,7 +121,6 @@ function useStoreValue() {
   const [products, setProducts] = useState<Product[]>([]);
   const [otp, setOtp] = useState<OtpRequest[]>([]);
   const [verifs, setVerifs] = useState<Verification[]>([]);
-  const [approvals, setApprovals] = useState<ProductApproval[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [settings, setSettingsState] = useState<Settings>(defaultSettings);
@@ -225,7 +220,6 @@ function useStoreValue() {
       setProducts(d.products);
       setOtp(d.otp);
       setVerifs(d.verifs);
-      setApprovals(d.approvals);
       setLogs(d.logs);
       setNotices(d.notices);
       setSettingsState(d.settings);
@@ -281,7 +275,7 @@ function useStoreValue() {
   }, [notices]);
 
   // Live updates: apply other users' changes as they happen (e.g. a QA user's OTP request
-  // reaching the Super Admin, and the approval notice reaching the QA user).
+  // reaching the Approver, and the approval notice reaching the QA user).
   useEffect(() => {
     if (!sb || !userId) return;
     const c = sb;
@@ -306,11 +300,6 @@ function useStoreValue() {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'verifications' },
         apply(setVerifs, db.toVerification),
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'product_approvals' },
-        apply(setApprovals, db.toApproval),
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, apply(setUsers, db.toUser))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'logs' }, apply(setLogs, db.toLog))
@@ -415,8 +404,6 @@ function useStoreValue() {
       description: `Super Admin ${isNew ? 'created' : 'updated'} ${p.name}.`,
       status: 'Success',
     });
-    if (isNew && p.status === 'Active')
-      notify('approver', 'New product to approve', `${p.name} (${p.code}) was added and is waiting for your approval.`, 'bi-patch-check');
     const targets = p.assignedUser
       ? [p.assignedUser]
       : users
@@ -605,12 +592,12 @@ function useStoreValue() {
     });
     if (settings.nOtp)
       notify(
-        'admin',
+        'approver',
         'New OTP request',
         `${user.name} (${roleName(user.role)}) requested access to ${what}.`,
         'bi-key',
       );
-    toast('info', 'Request sent. A Super Admin will review it shortly.');
+    toast('info', 'Request sent. An Approver will review it shortly.');
   };
   const decideOtp = (id: string, approve: boolean) => {
     const r = otp.find((x) => x.id === id);
@@ -618,7 +605,7 @@ function useStoreValue() {
     const p = products.find((x) => x.id === r.productId);
     // On Supabase the code is made and emailed by Supabase Auth, so none is kept here.
     const code = approve && !sb ? newOtpCode() : undefined;
-    const decided = { status: approve ? 'Approved' : 'Rejected', code, decidedAt: stamp() } as const;
+    const decided = { status: approve ? 'Approved' : 'Rejected', code, decidedAt: stamp(), decidedBy: user?.name } as const;
     setOtp((o) => o.map((x) => (x.id === id ? { ...x, ...decided } : x)));
     const saved = sb
       ? Promise.resolve(
@@ -636,7 +623,7 @@ function useStoreValue() {
       ...actor(),
       action: approve ? 'Approve' : 'Reject',
       module: 'OTP Approvals',
-      description: `Super Admin ${approve ? 'approved' : 'rejected'} OTP request from ${who?.name} for ${p?.name}.`,
+      description: `${user?.name} (Approver) ${approve ? 'approved' : 'rejected'} the access request from ${who?.name} for ${target(p, r.scope, r.hotspotId)}.`,
       status: approve ? 'Success' : 'Failed',
     });
     const what = target(p, r.scope, r.hotspotId);
@@ -794,55 +781,6 @@ function useStoreValue() {
     write('Verification deletion', (c) => c.from('verifications').delete().eq('id', id));
   };
 
-  // ---- product approval ----
-  // The newest submitted result from each side, and the newest Approver decision.
-  const review = (p: Product) => {
-    const latest = (role: 'qa' | 'lab') =>
-      verifs
-        .filter((v) => v.productId === p.id && v.role === role && v.status === 'Submitted' && !v.archived)
-        .reduce<Verification | undefined>((a, v) => (!a || v.date > a.date ? v : a), undefined);
-    const qa = latest('qa');
-    const lab = latest('lab');
-    const decision = approvals
-      .filter((a) => a.productId === p.id)
-      .reduce<ProductApproval | undefined>((a, d) => (!a || `${d.date} ${d.time}` > `${a.date} ${a.time}` ? d : a), undefined);
-    // Every active product reaches the Approver; QA and the Laboratory only view products.
-    const ready = !p.archived && p.status === 'Active';
-    const status: 'Not ready' | 'Awaiting approval' | 'Approved' | 'Rejected' = !ready
-      ? 'Not ready'
-      : (decision?.decision ?? 'Awaiting approval');
-    return { qa, lab, decision, ready, status };
-  };
-  const decideProduct = (pid: string, approve: boolean, remarks: string) => {
-    const p = products.find((x) => x.id === pid);
-    if (!user || !p) return;
-    const a: ProductApproval = {
-      id: uid('a'),
-      productId: pid,
-      approverId: user.id,
-      approverName: user.name,
-      decision: approve ? 'Approved' : 'Rejected',
-      remarks,
-      ...now(),
-    };
-    setApprovals((xs) => [a, ...xs]);
-    write('Approval', (c) => c.from('product_approvals').insert(db.fromApproval(a)));
-    log({
-      ...actor(),
-      action: approve ? 'Approve' : 'Reject',
-      module: 'Product Approval',
-      description: `${user.name} ${approve ? 'approved' : 'rejected'} ${p.name} (${p.code}).`,
-      status: approve ? 'Success' : 'Failed',
-    });
-    notify(
-      'admin',
-      approve ? 'Product approved' : 'Product rejected',
-      `${user.name} (Approver) ${approve ? 'approved' : 'rejected'} ${p.name} (${p.code})${remarks ? `: ${remarks}` : '.'}`,
-      approve ? 'bi-patch-check' : 'bi-x-circle',
-    );
-    toast(approve ? 'success' : 'info', `${p.name} was ${approve ? 'approved' : 'rejected'}.`);
-  };
-
   const myNotices = notices.filter(
     (n) =>
       user &&
@@ -869,9 +807,6 @@ function useStoreValue() {
     products,
     otp,
     verifs,
-    approvals,
-    review,
-    decideProduct,
     logs,
     notices: myNotices,
     settings,

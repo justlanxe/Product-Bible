@@ -85,8 +85,8 @@ export default function AdminDashboard() {
       key: 'a',
       header: '',
       render: () => (
-        <Button variant="outline" onClick={() => navigate('/admin/otp')}>
-          Review request
+        <Button variant="outline" onClick={() => navigate('/admin/access-logs')}>
+          View in log
         </Button>
       ),
     },
@@ -118,7 +118,7 @@ export default function AdminDashboard() {
           label="Pending Access Requests"
           value={pending.length}
           tone="warn"
-          hint={pending.length ? 'Awaiting your review' : 'No requests to review'}
+          hint={pending.length ? 'Waiting for an Approver' : 'No requests waiting'}
         />
       </div>
       <div className="mt-8">
@@ -141,7 +141,7 @@ export default function AdminDashboard() {
       </div>
       <div className="mt-7 grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div>
-          <CardHead title="Pending access requests" sub="Review requests before issuing a one-time code." />
+          <CardHead title="Pending access requests" sub="An Approver decides these; the code is emailed once approved." />
           <DataTable
             rows={pending.slice(0, 3)}
             cols={requests}

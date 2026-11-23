@@ -18,8 +18,7 @@ export const navFor = (role: Role, pending: number): NavItem[] => {
       { to: b, label: 'Dashboard', icon: 'speedometer2' },
       { to: `${b}/products`, label: 'Products', icon: 'box-seam' },
       { to: `${b}/accounts`, label: 'Users', icon: 'people' },
-      { to: `${b}/otp`, label: 'OTP Approvals', icon: 'key', badge: pending },
-      { to: `${b}/reports`, label: 'Monthly Reports', icon: 'calendar3' },
+      { to: `${b}/access-logs`, label: 'Access Logs', icon: 'person-check' },
       { to: `${b}/logs`, label: 'Activity Logs', icon: 'clock-history' },
       { to: `${b}/archive`, label: 'Archive', icon: 'archive' },
       { to: `${b}/settings`, label: 'System Settings', icon: 'gear' },
@@ -28,8 +27,7 @@ export const navFor = (role: Role, pending: number): NavItem[] => {
   if (role === 'approver')
     return [
       { to: b, label: 'Dashboard', icon: 'speedometer2' },
-      { to: `${b}/products`, label: 'Product Approvals', icon: 'patch-check', badge: pending },
-      { to: `${b}/reports`, label: 'Monthly Reports', icon: 'calendar3' },
+      { to: `${b}/otp`, label: 'OTP Approvals', icon: 'key', badge: pending },
       { to: `${b}/profile`, label: 'Profile', icon: 'person-circle' },
     ];
   return [
@@ -206,7 +204,7 @@ export function Avatar({ user, className }: { user: Pick<User, 'name' | 'photo'>
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { user, path, otp, logout, settings, products, review } = useStore();
+  const { user, path, otp, logout, settings } = useStore();
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
@@ -217,11 +215,8 @@ export function Shell({ children }: { children: ReactNode }) {
     setDrawer(false);
   }
   if (!user) return null;
-  // The menu badge: OTP requests waiting for a Super Admin, or products waiting for an Approver.
-  const pending =
-    user.role === 'approver'
-      ? products.filter((p) => !p.archived && review(p).status === 'Awaiting approval').length
-      : otp.filter((r) => r.status === 'Pending').length;
+  // The menu badge: OTP requests waiting for the Approver.
+  const pending = otp.filter((r) => r.status === 'Pending').length;
   const items = navFor(user.role, pending);
   // QA and Laboratory work from the dashboard alone: no side menu; the name menu holds Profile and Logout.
   const staff = user.role === 'qa' || user.role === 'lab';

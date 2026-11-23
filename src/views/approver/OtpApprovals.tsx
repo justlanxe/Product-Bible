@@ -17,7 +17,7 @@ import {
   Toolbar,
   type Col,
 } from '@/components/ui';
-import { Info } from './ProductDetail';
+import { Info } from '../admin/ProductDetail';
 
 export default function OtpApprovals() {
   const { otp, users, products, decideOtp } = useStore();
@@ -100,8 +100,8 @@ export default function OtpApprovals() {
     <>
       <PageHeader
         title="OTP Approvals"
-        sub="Review requests to open protected products."
-        crumbs={[{ label: 'Dashboard', to: '/admin' }, { label: 'OTP Approvals' }]}
+        sub="Approve or reject QA and Laboratory requests to open products and protected hotspots."
+        crumbs={[{ label: 'Dashboard', to: '/approver' }, { label: 'OTP Approvals' }]}
       />
       <Tabs
         value={tab}
@@ -170,7 +170,9 @@ export default function OtpApprovals() {
             <Info label="Status">
               <Badge status={view.status} />
             </Info>
+            {view.reason && <Info label="Reason">{view.reason}</Info>}
             {view.decidedAt && <Info label="Decision recorded">{view.decidedAt}</Info>}
+            {view.decidedBy && view.status !== 'Pending' && <Info label="Decided by">{view.decidedBy}</Info>}
           </dl>
         )}
       </Modal>

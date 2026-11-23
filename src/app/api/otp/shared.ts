@@ -16,13 +16,13 @@ export async function otpServer(request: Request) {
   const me = data.user;
   if (!me) return { error: fail(401, 'Not signed in.') };
 
-  // An approved, unused request and its requester's email. Admins may act on any request.
-  const request_ = async (id: string, adminAllowed: boolean) => {
+  // An approved, unused request and its requester's email. Approvers may act on any request.
+  const request_ = async (id: string, approverAllowed: boolean) => {
     const { data: r } = await sb.from('otp_requests').select('*').eq('id', id).single();
     if (!r) return { error: fail(404, 'Request not found.') };
     if (r.user_id !== me.id) {
       const { data: p } = await sb.from('profiles').select('role, active, archived').eq('id', me.id).single();
-      if (!adminAllowed || !p || p.role !== 'admin' || !p.active || p.archived) return { error: fail(403, 'Not allowed.') };
+      if (!approverAllowed || !p || p.role !== 'approver' || !p.active || p.archived) return { error: fail(403, 'Not allowed.') };
     }
     if (r.status !== 'Approved' || r.used) return { error: fail(400, 'This request has no active code.') };
     const { data: u } = await sb.auth.admin.getUserById(r.user_id);

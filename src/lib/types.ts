@@ -133,6 +133,8 @@ export interface OtpRequest {
   status: 'Pending' | 'Approved' | 'Rejected';
   code?: string;
   decidedAt?: string;
+  // The Approver who approved or rejected it (set by the database).
+  decidedBy?: string;
   used?: boolean;
   reason?: string;
   // 'product' opens the product; 'hotspot' only reveals one protected image detail.
@@ -164,18 +166,6 @@ export interface Verification {
   }[];
 }
 
-// An Approver's sign-off on a product that QA and the Laboratory have both passed.
-export interface ProductApproval {
-  id: string;
-  productId: string;
-  approverId: string;
-  // Kept by the database, so the record reads correctly after the account is gone.
-  approverName: string;
-  decision: 'Approved' | 'Rejected';
-  remarks: string;
-  date: string;
-  time: string;
-}
 
 export interface LogEntry {
   id: string;

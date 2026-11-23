@@ -136,7 +136,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
               <Button icon="send" className="w-full" onClick={() => requestOtp(id)}>
                 Request Access
               </Button>
-              <p className="text-xs text-muted">A Super Admin will review your request and send a one-time code.</p>
+              <p className="text-xs text-muted">An Approver will review your request, and the one-time code is then emailed to you.</p>
             </div>
           ) : stage === 'wait' ? (
             <div className="mt-6 space-y-4" role="status">

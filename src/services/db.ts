@@ -1,6 +1,6 @@
 // Converts between the app's objects (camelCase) and Supabase rows (snake_case).
 // Only type imports here, so scripts/seed-supabase.ts can reuse it under plain Node.
-import type { Formulas, LogEntry, Notice, OtpRequest, Product, ProductApproval, ProductSheet, Settings, User, Verification } from '@/lib/types';
+import type { Formulas, LogEntry, Notice, OtpRequest, Product, ProductSheet, Settings, User, Verification } from '@/lib/types';
 
 type Row = Record<string, unknown>;
 const noSheet: ProductSheet = {
@@ -45,7 +45,7 @@ export const fromProduct = (p: Product) => ({
 export const toOtp = (r: Row): OtpRequest => ({
   id: r.id as string, userId: r.user_id as string, productId: r.product_id as string, date: r.date as string, time: r.time as string,
   status: r.status as OtpRequest['status'], code: (r.code as string | null) ?? undefined,
-  decidedAt: (r.decided_at as string | null) ?? undefined, used: r.used as boolean, reason: (r.reason as string | null) ?? '', scope: (r.scope as OtpRequest['scope']) ?? 'product',
+  decidedAt: (r.decided_at as string | null) ?? undefined, decidedBy: (r.decided_by as string | null) ?? undefined, used: r.used as boolean, reason: (r.reason as string | null) ?? '', scope: (r.scope as OtpRequest['scope']) ?? 'product',
   hotspotId: (r.hotspot_id as string | null) ?? undefined,
 });
 export const fromOtp = (o: OtpRequest) => ({
@@ -62,15 +62,6 @@ export const toVerification = (r: Row): Verification => ({
 export const fromVerification = (v: Verification) => ({
   id: v.id, product_id: v.productId, user_id: v.userId || null, role: v.role, date: v.date, result: v.result, remarks: v.remarks,
   status: v.status, archived: v.archived, entries: v.entries,
-});
-
-export const toApproval = (r: Row): ProductApproval => ({
-  id: r.id as string, productId: r.product_id as string, approverId: (r.approver_id as string | null) ?? '',
-  approverName: r.approver_name as string, decision: r.decision as ProductApproval['decision'], remarks: r.remarks as string,
-  date: r.date as string, time: r.time as string,
-});
-export const fromApproval = (a: ProductApproval) => ({
-  id: a.id, product_id: a.productId, approver_id: a.approverId, decision: a.decision, remarks: a.remarks, date: a.date, time: a.time,
 });
 
 export const toLog = (r: Row): LogEntry => ({

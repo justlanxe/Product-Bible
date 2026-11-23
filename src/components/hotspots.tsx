@@ -68,7 +68,7 @@ function ProtectedModal({
   // While the code is being checked, so a double click does not send it twice.
   const [busy, setBusy] = useState(false);
   const req = myRequest(productId, 'hotspot', hid);
-  // An old approval past its expiry needs a fresh request and a new Super Admin approval.
+  // An old approval past its expiry needs a fresh request and a new Approver approval.
   const expired =
     req?.status === 'Approved' &&
     (!req.decidedAt || now - new Date(req.decidedAt.replace(' ', 'T')).getTime() >= settings.otpExpiryMinutes * 60000);
@@ -112,7 +112,7 @@ function ProtectedModal({
             {req?.status === 'Rejected' && (
               <Alert kind="error" title="Request rejected">Your last request was rejected. You can send a new one.</Alert>
             )}
-            <Alert kind="info">A Super Admin must approve your request first.</Alert>
+            <Alert kind="info">An Approver must approve your request first.</Alert>
             <Button className="w-full" icon="send" onClick={() => requestOtp(productId, '', 'hotspot', hid)}>
               Request OTP
             </Button>
@@ -120,12 +120,12 @@ function ProtectedModal({
         )}
         {stage === 'wait' && (
           <Alert kind="info" title="Waiting for approval">
-            Your request is with a Super Admin.
+            Your request is with an Approver.
           </Alert>
         )}
         {stage === 'enter' && (
           <>
-            <Alert kind="success" title="Approved by Super Admin">
+            <Alert kind="success" title="Approved by an Approver">
               Enter the one-time code sent to your registered email.
             </Alert>
             <Field label="Enter the 6-digit OTP" error={err}>
