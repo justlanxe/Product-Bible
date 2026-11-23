@@ -63,6 +63,9 @@ const adminApi = (method: 'POST' | 'PATCH' | 'DELETE', body: unknown) => serverA
 // Supabase Auth emails an approved request's one-time code to the requester, and checks it.
 // `delay` is set when Supabase's once-a-minute limit means the server sends it a little later.
 const emailOtpCode = (id: string): Promise<{ to: string; delay?: number }> => serverApi('/api/otp/email', 'POST', { id });
+// An Approver's decision on a request; on approval the server emails the code in the same call.
+const decideOtpCode = (id: string, approve: boolean, decidedAt: string): Promise<{ to?: string; delay?: number }> =>
+  serverApi('/api/otp/decide', 'POST', { id, approve, decidedAt });
 const checkOtpCode = (id: string, code: string): Promise<{ ok: boolean }> =>
   serverApi('/api/otp/verify', 'POST', { id, code });
 
@@ -607,51 +610,49 @@ function useStoreValue() {
     const code = approve && !sb ? newOtpCode() : undefined;
     const decided = { status: approve ? 'Approved' : 'Rejected', code, decidedAt: stamp(), decidedBy: user?.name } as const;
     setOtp((o) => o.map((x) => (x.id === id ? { ...x, ...decided } : x)));
-    const saved = sb
-      ? Promise.resolve(
-          sb
-            .from('otp_requests')
-            .update({ status: decided.status, code: code ?? null, decided_at: decided.decidedAt })
-            .eq('id', id),
-        ).then(({ error }) => {
-          if (error) toast('error', `OTP decision was not saved: ${error.message}`);
-          return !error;
-        })
-      : Promise.resolve(false);
     const who = users.find((x) => x.id === r.userId);
-    log({
-      ...actor(),
-      action: approve ? 'Approve' : 'Reject',
-      module: 'OTP Approvals',
-      description: `${user?.name} (Approver) ${approve ? 'approved' : 'rejected'} the access request from ${who?.name} for ${target(p, r.scope, r.hotspotId)}.`,
-      status: approve ? 'Success' : 'Failed',
-    });
     const what = target(p, r.scope, r.hotspotId);
-    // Only the requester gets the notice; the code itself goes to their email, never the bell.
-    notify(
-      r.userId,
-      approve ? 'Access approved' : 'OTP rejected',
-      approve
-        ? `Your request for ${what} was approved. Check your email (${who?.email}) for the one-time code.`
-        : `Your request for ${what} was rejected.`,
-      approve ? 'bi-unlock' : 'bi-x-circle',
-    );
-    if (!approve) return toast('info', 'Request rejected.');
-    saved
-      .then((ok) => {
-        if (!ok) throw new Error('the approval was not saved');
-        return emailOtpCode(id);
-      })
-      .then(
-        ({ to, delay }) =>
-          toast(
-            'success',
-            delay
-              ? `Request approved. The one-time code will be emailed to ${to} in about ${delay} seconds.`
-              : `Request approved. The one-time code was emailed to ${to}.`,
-          ),
-        (e: Error) => toast('error', `Request approved, but the code could not be emailed: ${e.message}`),
+    const recorded = () => {
+      log({
+        ...actor(),
+        action: approve ? 'Approve' : 'Reject',
+        module: 'OTP Approvals',
+        description: `${user?.name} (Approver) ${approve ? 'approved' : 'rejected'} the access request from ${who?.name} for ${what}.`,
+        status: approve ? 'Success' : 'Failed',
+      });
+      // Only the requester gets the notice; the code itself goes to their email, never the bell.
+      notify(
+        r.userId,
+        approve ? 'Access approved' : 'OTP rejected',
+        approve
+          ? `Your request for ${what} was approved. Check your email (${who?.email}) for the one-time code.`
+          : `Your request for ${what} was rejected.`,
+        approve ? 'bi-unlock' : 'bi-x-circle',
       );
+    };
+    if (!sb) {
+      recorded();
+      return toast(approve ? 'success' : 'info', approve ? 'Request approved.' : 'Request rejected.');
+    }
+    // One server call saves the decision and, on approval, emails the code straight away.
+    decideOtpCode(id, approve, decided.decidedAt).then(
+      (res) => {
+        recorded();
+        if (!approve) return toast('info', 'Request rejected.');
+        toast(
+          'success',
+          res.delay
+            ? `Request approved. The one-time code will be emailed to ${res.to} in about ${res.delay} seconds.`
+            : `Request approved. The one-time code was emailed to ${res.to}.`,
+        );
+      },
+      (e: Error) => {
+        // Saved but not emailed: the requester can press Resend. Not saved: undo it on screen.
+        if (/approved, but/i.test(e.message)) return (recorded(), toast('error', e.message));
+        setOtp((o) => o.map((x) => (x.id === id ? r : x)));
+        toast('error', `The decision was not saved: ${e.message}`);
+      },
+    );
   };
   const resendOtp = (pid: string, scope: OtpScope = 'product', hid = '') => {
     const r = otp.find(
