@@ -14,7 +14,6 @@ import {
   Modal,
   Mono,
   PageHeader,
-  ProductImage,
   Toolbar,
   type Col,
 } from '@/components/ui';
@@ -40,12 +39,11 @@ function ProductTable({
   const [cat, setCat] = useState('');
   const [prot, setProt] = useState('');
   const [res, setRes] = useState('');
+  // Nothing is listed until searched for by the exact code and/or a brand (see useStaff.search).
+  const searched = !!q.trim() || !!cat;
+  const found = new Set(t.search(q, cat).map((p) => p.id));
   const f = rows.filter(
-    (p) =>
-      includes([p.name, p.code, formulation(p)], q) &&
-      (!cat || p.category === cat) &&
-      (!prot || protection(p) === prot) &&
-      (!res || state(p) === res),
+    (p) => found.has(p.id) && (!prot || protection(p) === prot) && (!res || state(p) === res),
   );
   // Product access requests only; hotspot-detail requests are tracked separately.
   const reqStatus = (p: Product): string => t.myRequest(p.id)?.status ?? 'None';
@@ -59,22 +57,21 @@ function ProductTable({
     render: (p) => (
       <div className="min-w-44">
         <div className="flex items-center gap-1.5 font-semibold">
-          {p.protect.enabled && (
-            <I
-              n={protection(p) === 'Locked' ? 'lock-fill' : 'unlock-fill'}
-              className={protection(p) === 'Locked' ? 'text-warn' : 'text-brand'}
-            />
-          )}
+          <I
+            n={protection(p) === 'Locked' ? 'lock-fill' : 'unlock-fill'}
+            className={protection(p) === 'Locked' ? 'text-warn' : 'text-brand'}
+          />
           {role === 'qa' ? p.name : formulation(p)}
         </div>
         <div className="mt-0.5 text-xs text-muted">{role === 'qa' ? <Mono>{p.code}</Mono> : p.name}</div>
       </div>
     ),
   };
-  const img: Col<Product> = {
+  // Lists are text only: images and full details show once access is approved and the code entered.
+  const item: Col<Product> = {
     key: 'i',
-    header: 'Image',
-    render: (p) => <ProductImage src={p.image} alt={p.name} watermark className="size-14 rounded-lg" />,
+    header: 'Item Code',
+    render: (p) => (p.sheet?.itemCode ? <Mono>{p.sheet.itemCode}</Mono> : <span className="text-muted">—</span>),
   };
   const cat_: Col<Product> = { key: 'c', header: 'Brand', sort: (p) => p.category, render: (p) => p.category };
   const stat: Col<Product> = {
@@ -96,8 +93,8 @@ function ProductTable({
   const cols: Col<Product>[] =
     mode === 'protected'
       ? [
-          img,
           name,
+          item,
           prc,
           {
             key: 'rq',
@@ -117,7 +114,8 @@ function ProductTable({
               <Button
                 variant={protection(p) === 'Locked' ? 'primary' : 'outline'}
                 icon={protection(p) === 'Locked' ? 'key' : 'box-arrow-in-right'}
-                className="min-h-9! px-3!"
+                className="min-h-9! px-3!
+                "
                 onClick={() => open(p, 'view')}
               >
                 {protection(p) === 'Locked' ? 'Access Product' : 'Open Product'}
@@ -126,8 +124,8 @@ function ProductTable({
           },
         ]
       : [
-          img,
           name,
+          item,
           cat_,
           stat,
           ...(mode === 'list' ? [prc] : []),
@@ -143,23 +141,33 @@ function ProductTable({
                     View Product
                   </Button>
                 ) : (
-                  // Laboratory: one button, which opens the formulation (after an approved code).
-                  <Button
-                    variant="secondary"
-                    icon="clipboard-check"
-                    className="min-h-9! px-3!"
-                    onClick={() => open(p, 'check')}
-                  >
-                    {L.check}
-                  </Button>
+                  // Laboratory: view the formulation, or record test results (each after an approved code).
+                  <>
+                    <Button variant="outline" icon="eye" className="min-h-9! px-3!" onClick={() => open(p, 'view')}>
+                      View
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      icon="clipboard-check"
+                      className="min-h-9! px-3!"
+                      onClick={() => open(p, 'check')}
+                    >
+                      {L.check}
+                    </Button>
+                  </>
                 )}
               </div>
             ),
           },
         ];
 
-  const emptyMsg =
-    rows.length === 0 ? (
+  const emptyMsg = !searched ? (
+    <Empty
+      icon="search"
+      title="Search to see products"
+      desc="Enter the full product code (for example FP1224-N) or choose a brand."
+    />
+  ) : rows.length === 0 ? (
       <Empty
         icon={mode === 'protected' ? 'shield-lock' : role === 'qa' ? 'box-seam' : 'flask'}
         title={
@@ -194,14 +202,14 @@ function ProductTable({
   return (
     <>
       <PageHeader title={title} sub={sub} crumbs={[{ label: 'Dashboard', to: `/${role}` }, { label: crumb }]} />
-      <Toolbar search={q} onSearch={setQ} placeholder={`Search by name or code`}>
+      <Toolbar search={q} onSearch={setQ} placeholder="Enter the exact product code">
         <FilterSelect label="Brand" value={cat} onChange={setCat} options={settings.categories} />
         {mode !== 'protected' && (
           <FilterSelect
             label="Protection"
             value={prot}
             onChange={setProt}
-            options={['Locked', 'Unlocked', 'Unprotected']}
+            options={['Locked', 'Unlocked']}
           />
         )}
         {mode === 'check' && (
@@ -248,7 +256,7 @@ export function ProtectedList() {
   const { mine } = useStaff();
   return (
     <ProductTable
-      rows={mine.filter((p) => p.protect.enabled)}
+      rows={mine}
       mode="protected"
       title="Protected Products"
       crumb="Protected Products"

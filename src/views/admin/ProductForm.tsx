@@ -165,7 +165,7 @@ export default function ProductForm({ id }: { id?: string }) {
   const assignable = useMemo(
     () =>
       users.filter(
-        (u) => u.active && !u.archived && (f.assignedRole === 'both' ? u.role !== 'admin' : u.role === f.assignedRole),
+        (u) => u.active && !u.archived && (f.assignedRole === 'both' ? u.role === 'qa' || u.role === 'lab' : u.role === f.assignedRole),
       ),
     [users, f.assignedRole],
   );

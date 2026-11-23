@@ -111,7 +111,7 @@ export default function AdminDashboard() {
           icon="people"
           label="Total Users"
           value={users.filter((u) => !u.archived).length}
-          hint="Across three authorized roles"
+          hint="Across four authorized roles"
         />
         <Stat
           icon="shield-lock"

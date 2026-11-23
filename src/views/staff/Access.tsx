@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { navigate } from '@/lib/store';
-import { Alert, Button, Card, Empty, Field, I, Input, OtpInput, PageHeader, ProductImage } from '@/components/ui';
+import { Alert, Button, Card, Empty, Field, I, Input, OtpInput, PageHeader } from '@/components/ui';
 import { useStaff } from '@/hooks/useStaff';
 import { useNow } from '@/hooks/useNow';
 
@@ -15,7 +15,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
   const [busy, setBusy] = useState(false);
   const [cool, setCool] = useState(0);
   const now = useNow();
-  const target = `/${role}/${next === 'check' && role === 'qa' ? 'check' : 'product'}/${id}`;
+  const target = `/${role}/${next === 'check' ? 'check' : 'product'}/${id}`;
 
   useEffect(() => {
     if (cool <= 0) return;
@@ -33,8 +33,8 @@ export default function Access({ id, next }: { id: string; next: string }) {
           icon="box-seam"
           title="Product not found."
           action={
-            <Button variant="outline" onClick={() => navigate(`/${role}/protected`)}>
-              Back to Protected Products
+            <Button variant="outline" onClick={() => navigate(`/${role}`)}>
+              Back to search
             </Button>
           }
         />
@@ -42,8 +42,9 @@ export default function Access({ id, next }: { id: string; next: string }) {
     );
 
   const req = myRequest(id);
-  // Starting a check always needs an approved one-time code, whatever the product's own protection.
-  const needsOtp = p.protect.otp || next === 'check';
+  // Every product needs an approved one-time code. The only exception: viewing (not checking) a
+  // protected product the Super Admin set up with a fixed access code instead of OTP.
+  const needsOtp = !(p.protect.enabled && !p.protect.otp && p.protect.accessCode) || next === 'check';
   const left = attemptsLeft(id);
   const expired =
     req?.status === 'Approved' &&
@@ -90,13 +91,12 @@ export default function Access({ id, next }: { id: string; next: string }) {
         sub="Extra verification is required for this item."
         crumbs={[
           { label: 'Dashboard', to: `/${role}` },
-          { label: 'Protected Products', to: `/${role}/protected` },
           { label: 'Access' },
         ]}
       />
       <div className="mx-auto max-w-lg">
         <Card className="text-center">
-          <ProductImage src={p.image} alt={p.name} watermark className="mx-auto mb-5 h-36 w-full rounded-xl" />
+          {/* No picture here: images show only after access is approved and the code entered. */}
           <span
             className={`mx-auto grid size-14 place-items-center rounded-full text-2xl ${
               okay ? 'bg-tint text-okt' : 'bg-warn-tint text-warn'
@@ -106,7 +106,10 @@ export default function Access({ id, next }: { id: string; next: string }) {
           </span>
           <h2 className="mt-4 text-xl font-bold">{p.name}</h2>
           <p className="mt-1 text-sm text-muted">
-            This product is protected. Authorization is required before details can be shown.
+            {p.category} · {p.code}
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            Images and full details are shown after your access request is approved and you enter the code.
           </p>
 
           {okay ? (
@@ -140,8 +143,8 @@ export default function Access({ id, next }: { id: string; next: string }) {
               <Alert kind="info" title="Waiting for approval">
                 Your request was sent on {req?.date} at {req?.time}. You will be notified once it is reviewed.
               </Alert>
-              <Button variant="outline" onClick={() => navigate(`/${role}/protected`)}>
-                Back to Protected Products
+              <Button variant="outline" onClick={() => navigate(`/${role}`)}>
+                Back to search
               </Button>
             </div>
           ) : (
@@ -165,7 +168,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
                 <Button className="flex-1" icon="check2-circle" onClick={submit} disabled={code.length < 6 || busy}>
                   {busy ? 'Checking…' : 'Verify'}
                 </Button>
-                <Button variant="outline" onClick={() => navigate(`/${role}/protected`)}>
+                <Button variant="outline" onClick={() => navigate(`/${role}`)}>
                   Cancel
                 </Button>
               </div>

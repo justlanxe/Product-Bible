@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { HotspotViewer } from '@/components/hotspots';
 import { useImageRatio } from '@/hooks/useImageRatio';
-import { Card, CardHead, ProductImage, cx } from '@/components/ui';
+import { Card, CardHead, I, ProductImage, cx } from '@/components/ui';
 import {
   FORMULA_KINDS,
   SHEET_FIELDS,
@@ -126,44 +126,30 @@ export function SheetCard({ p, omit = [] }: { p: Product; omit?: (keyof ProductS
   );
 }
 
-// Standard / Special picker, styled like a size selector: a formulation without details is
-// struck through. The chosen one's description and MSDS show underneath.
+// The product's one formulation: Standard, or Special with its description and MSDS. The other
+// type is not shown at all.
 export function FormulationPanel({ p }: { p: Product }) {
   const f = p.formulas ?? blankFormulas();
   const named = p.sheet?.formulation?.trim().toLowerCase();
-  // The type the admin chose (Standard or Special) is the only one available; older products
-  // without a choice fall back to whichever has details.
-  const chosen = FORMULA_KINDS.find(([, label]) => label.toLowerCase() === named)?.[0];
-  const has = (k: FormulaKind) => (chosen ? k === chosen : !!(f[k].description.trim() || f[k].msds.trim()));
-  const first = FORMULA_KINDS.find(([k]) => has(k))?.[0];
-  const [pick, setPick] = useState<FormulaKind | null>(null);
-  const cur = pick && has(pick) ? pick : first;
+  // The type the admin chose; older products without a choice fall back to whichever has details.
+  const cur: FormulaKind | undefined =
+    FORMULA_KINDS.find(([, label]) => label.toLowerCase() === named)?.[0] ??
+    FORMULA_KINDS.find(([k]) => f[k].description.trim() || f[k].msds.trim())?.[0];
+  const label = FORMULA_KINDS.find(([k]) => k === cur)?.[1];
   return (
     <div>
-      <h3 className="mb-3 font-semibold">Select Formulation</h3>
-      <div role="radiogroup" aria-label="Formulation" className="grid grid-cols-2 gap-2">
-        {FORMULA_KINDS.map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={cur === k}
-            disabled={!has(k)}
-            onClick={() => setPick(k)}
-            title={has(k) ? undefined : `No ${label.toLowerCase()} formulation for this product`}
-            className={cx(
-              'rounded-lg border px-4 py-3 text-sm font-medium transition',
-              !has(k)
-                ? 'cursor-not-allowed border-line bg-soft text-muted line-through'
-                : cur === k
-                  ? 'border-brand-2 ring-1 ring-brand-2'
-                  : 'border-line hover:border-fg',
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <h3 className="mb-3 font-semibold">Formulation</h3>
+      {label && (
+        <span
+          className={cx(
+            'inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold',
+            cur === 'special' ? 'border-amber-400/60 bg-warn-tint text-warn' : 'border-brand-2 bg-tint text-okt',
+          )}
+        >
+          <I n={cur === 'special' ? 'stars' : 'check-circle-fill'} />
+          {label}
+        </span>
+      )}
       {cur === 'standard' ? (
         // Standard has no extra details; only a Special formulation is described.
         <p className="mt-4 text-sm text-muted">This product uses the standard formulation.</p>

@@ -7,9 +7,15 @@ import { formulation, useStaff } from '@/hooks/useStaff';
 
 export default function ProductView({ id }: { id: string }) {
   const s = useStaff();
-  const { role, products, L, unlockExpiry, state } = s;
+  const { role, products, unlockExpiry, state } = s;
   const p = products.find((x) => x.id === id);
   const now = useNow();
+  // The dashboard keeps the last search, so this returns to the same results.
+  const backToSearch = (
+    <Button variant="outline" icon="arrow-left" onClick={() => navigate(`/${role}`)}>
+      Back to search
+    </Button>
+  );
   if (!p || p.archived)
     return (
       <Card>
@@ -17,9 +23,7 @@ export default function ProductView({ id }: { id: string }) {
           icon="box-seam"
           title={role === 'qa' ? 'No products found.' : 'No formulations found.'}
           action={
-            <Button variant="outline" onClick={() => navigate(`/${role}/products`)}>
-              Back
-            </Button>
+            backToSearch
           }
         />
       </Card>
@@ -34,9 +38,12 @@ export default function ProductView({ id }: { id: string }) {
           title={unlockExpiry(p.id) ? 'Access Expired' : 'Product Locked'}
           desc="Approval and a valid one-time code are required to view this product."
           action={
-            <Button onClick={() => navigate(`/${role}/access/${p.id}`)}>
-              {unlockExpiry(p.id) ? 'Request Access Again' : 'Request Access'}
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {backToSearch}
+              <Button onClick={() => navigate(`/${role}/access/${p.id}`)}>
+                {unlockExpiry(p.id) ? 'Request Access Again' : 'Request Access'}
+              </Button>
+            </div>
           }
         />
       </Card>
@@ -47,7 +54,7 @@ export default function ProductView({ id }: { id: string }) {
   const ss = Math.max(0, Math.floor((left % 60000) / 1000));
   // Laboratory: the Standard / Special formulation stays hidden until an approved code is entered.
   const unlocked = left > 0;
-  const requestAccess = () => navigate(`/${role}/access/${p.id}?next=check`);
+  const requestAccess = () => navigate(`/${role}/access/${p.id}`);
   return (
     <>
       <PageHeader
@@ -55,19 +62,11 @@ export default function ProductView({ id }: { id: string }) {
         sub={role === 'lab' ? p.name : p.code}
         crumbs={[
           { label: 'Dashboard', to: `/${role}` },
-          { label: L.list, to: `/${role}/products` },
           { label: role === 'qa' ? p.name : formulation(p) },
         ]}
-        actions={
-          role === 'lab' &&
-          !unlocked && (
-            <Button icon="clipboard-check" onClick={requestAccess}>
-              {L.check}
-            </Button>
-          )
-        }
+        actions={backToSearch}
       />
-      {(p.protect.enabled || role === 'lab') && unlocked && (
+      {unlocked && (
         <div className="mb-4">
           <Alert kind="info" title={`Unlocked · ${mm}:${String(ss).padStart(2, '0')} remaining`}>
             {role === 'lab'

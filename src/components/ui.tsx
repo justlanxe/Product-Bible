@@ -100,6 +100,8 @@ const STATUS: Record<string, [Tone, string]> = {
   Pending: ['warn', 'hourglass-split'],
   'In Progress': ['warn', 'hourglass-split'],
   'Needs Revision': ['warn', 'arrow-repeat'],
+  'Awaiting approval': ['warn', 'hourglass-split'],
+  'Not ready': ['gray', 'circle'],
   Warning: ['warn', 'exclamation-triangle-fill'],
   Draft: ['warn', 'pencil-square'],
   'Not Started': ['gray', 'circle'],

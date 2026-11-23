@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'qa' | 'lab';
+export type Role = 'admin' | 'qa' | 'lab' | 'approver';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ProductStatus = 'Active' | 'Inactive' | 'Pending' | 'Draft';
 export type Verdict = 'Passed' | 'Failed' | 'Needs Revision';
@@ -8,6 +8,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   admin: 'SuperAdmin',
   qa: 'Quality / Check Assurance',
   lab: 'Laboratory',
+  approver: 'Approver',
 };
 
 export interface User {
@@ -161,6 +162,19 @@ export interface Verification {
     remarks: string;
     result?: string;
   }[];
+}
+
+// An Approver's sign-off on a product that QA and the Laboratory have both passed.
+export interface ProductApproval {
+  id: string;
+  productId: string;
+  approverId: string;
+  // Kept by the database, so the record reads correctly after the account is gone.
+  approverName: string;
+  decision: 'Approved' | 'Rejected';
+  remarks: string;
+  date: string;
+  time: string;
 }
 
 export interface LogEntry {

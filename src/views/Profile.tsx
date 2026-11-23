@@ -45,6 +45,8 @@ export default function Profile() {
   const [cf, setCf] = useState('');
   const [curErr, setCurErr] = useState('');
   if (!user) return null;
+  // QA and Laboratory reach this page from "Settings" in their name menu.
+  const staffPage = user.role === 'qa' || user.role === 'lab';
 
   const rules = passwordRules(settings, nw);
   const ok = rules.every((r) => r[1]) && nw === cf && !!cur;
@@ -70,9 +72,9 @@ export default function Profile() {
   return (
     <>
       <PageHeader
-        title="Profile"
+        title={staffPage ? 'Settings' : 'Profile'}
         sub="Your account details and security."
-        crumbs={[{ label: 'Dashboard', to: `/${user.role}` }, { label: 'Profile' }]}
+        crumbs={[{ label: 'Dashboard', to: `/${user.role}` }, { label: staffPage ? 'Settings' : 'Profile' }]}
         actions={
           <Button icon="pencil" onClick={() => setEdit(true)}>
             Edit Profile

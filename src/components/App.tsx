@@ -14,6 +14,10 @@ import Accounts from '@/views/admin/Accounts';
 import OtpApprovals from '@/views/admin/OtpApprovals';
 import Logs from '@/views/admin/Logs';
 import Archive from '@/views/admin/Archive';
+import Reports from '@/views/Reports';
+import ApproverDashboard from '@/views/approver/Dashboard';
+import ApproverProducts from '@/views/approver/Products';
+import ApproverReview from '@/views/approver/Review';
 import StaffDashboard from '@/views/staff/Dashboard';
 import { StaffProducts, CheckIndex, ProtectedList, History } from '@/views/staff/Lists';
 import Access from '@/views/staff/Access';
@@ -71,16 +75,21 @@ function Router() {
       );
     else if (page === 'accounts') view = <Accounts />;
     else if (page === 'otp') view = <OtpApprovals />;
+    else if (page === 'reports') view = <Reports />;
     else if (page === 'logs') view = <Logs />;
     else if (page === 'archive') view = <Archive />;
     else if (page === 'settings') view = <Settings />;
     else if (page === 'profile') view = <Profile />;
+  } else if (root === 'approver') {
+    if (!page) view = <ApproverDashboard />;
+    else if (page === 'products') view = arg ? <ApproverReview id={arg} /> : <ApproverProducts />;
+    else if (page === 'reports') view = <Reports />;
+    else if (page === 'profile') view = <Profile />;
   } else {
     if (!page) view = <StaffDashboard />;
     else if (page === 'products') view = <StaffProducts />;
-    // Laboratory has no results form; its check opens the (OTP-gated) formulation view.
-    else if (page === 'check')
-      view = !arg ? <CheckIndex /> : user.role === 'lab' ? <ProductView id={arg} /> : <Check key={arg} id={arg} />;
+    // QA records its inspection and the Laboratory its test results; both need a code first.
+    else if (page === 'check') view = !arg ? <CheckIndex /> : <Check key={arg} id={arg} />;
     else if (page === 'product' && arg) view = <ProductView id={arg} />;
     else if (page === 'access' && arg) view = <Access key={arg} id={arg} next={next} />;
     else if (page === 'protected') view = <ProtectedList />;

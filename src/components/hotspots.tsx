@@ -21,7 +21,9 @@ import {
   cx,
 } from '@/components/ui';
 
-export const canSee = (h: Hotspot, role: Role) => role === 'admin' || h.visibleTo === 'both' || h.visibleTo === role;
+// Super Admins and Approvers see every part, protected ones included, without a code.
+const seesAll = (role: Role) => role === 'admin' || role === 'approver';
+export const canSee = (h: Hotspot, role: Role) => seesAll(role) || h.visibleTo === 'both' || h.visibleTo === role;
 const clamp = (n: number) => Math.min(98, Math.max(2, Math.round(n * 10) / 10));
 
 function Marker({ h, n, active, onClick }: { h: Hotspot; n: number; active: boolean; onClick?: () => void }) {
@@ -184,7 +186,7 @@ export function HotspotViewer({
   const [zoom, setZoom] = useState<Hotspot | null>(null);
   const ptr = useRef('mouse');
   // Each protected detail needs its own OTP; unlocking the product or another detail does not reveal it.
-  const unlocked = (h: Hotspot) => role === 'admin' || unlockExpiry(productId, 'hotspot', h.id) > now;
+  const unlocked = (h: Hotspot) => seesAll(role) || unlockExpiry(productId, 'hotspot', h.id) > now;
 
   useEffect(() => {
     const close = () => setOpen(null);

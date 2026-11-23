@@ -69,7 +69,7 @@ export default function Check({ id }: { id: string }) {
           icon="box-seam"
           title="No products found."
           action={
-            <Button variant="outline" onClick={() => navigate(`/${role}/check`)}>
+            <Button variant="outline" onClick={() => navigate(`/${role}`)}>
               Back
             </Button>
           }
@@ -179,8 +179,8 @@ export default function Check({ id }: { id: string }) {
             {rows.length === 0 ? (
               <Empty
                 icon="list-check"
-                title="No parameters defined."
-                desc="Ask a Super Admin to add parameters for this item."
+                title="No parameters listed for this item."
+                desc="Choose the verdict below and describe what you checked in the remarks."
               />
             ) : role === 'qa' ? (
               <div className="space-y-4">

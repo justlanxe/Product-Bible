@@ -71,5 +71,5 @@ on conflict (id) do nothing;
 -- No example notifications: they are created by real events (OTP requests, approvals, submissions).
 
 insert into public.settings (id, data) values
-  (1, '{"otpAttempts":3,"minPassword":8,"requireSymbol":true,"watermark":true,"watermarkText":"CONFIDENTIAL — ORACLE PETROLEUM CORP.","watermarkPosition":"diagonal","watermarkOpacity":35,"nOtp":true,"nVerify":true,"nSystem":true,"nAssign":true,"otpExpiryMinutes":10,"systemName":"Gas Management & Verification System","companyName":"Oracle Petroleum Corp.","categories":["Gasoline","Diesel","LPG","Aviation Fuel","Fuel Oil","Lubricants"],"hotspotCategories":["Component","Safety Feature","Product Information","Technical Detail","Quality Information","Laboratory Information","Other"]}'::jsonb)
+  (1, '{"otpAttempts":3,"minPassword":8,"requireSymbol":true,"watermark":true,"watermarkText":"CONFIDENTIAL — ORACLE PETROLEUM CORP.","watermarkPosition":"diagonal","watermarkOpacity":35,"nOtp":true,"nVerify":true,"nSystem":true,"nAssign":true,"otpExpiryMinutes":10,"systemName":"Product Bible","companyName":"Oracle Petroleum Corp.","categories":["Gasoline","Diesel","LPG","Aviation Fuel","Fuel Oil","Lubricants"],"hotspotCategories":["Component","Safety Feature","Product Information","Technical Detail","Quality Information","Laboratory Information","Other"]}'::jsonb)
 on conflict (id) do nothing;
