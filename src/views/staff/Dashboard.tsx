@@ -61,7 +61,7 @@ export default function StaffDashboard() {
         role="search"
         aria-label="Find a product"
         // Same dark green as the side menu, so the search band reads as part of the app.
-        className="mt-8 rounded-xl bg-side p-4 shadow-sm ring-1 ring-black/5 sm:p-5 dark:bg-tint dark:ring-brand-2/30"
+        className="mt-8 rounded-xl bg-side p-4 shadow-sm ring-1 ring-black/5 sm:p-5 dark:bg-card dark:shadow-none dark:ring-line"
       >
         <div className="flex flex-col gap-3 md:flex-row">
           <label className="relative flex-1">

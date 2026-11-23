@@ -304,15 +304,6 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="px-6 pt-7 text-xs font-semibold uppercase tracking-widest text-side-fg/60">Workspace</div>
           )}
           {nav(collapsed)}
-          {!collapsed && (
-            <div className="mx-5 mb-6 rounded-lg border border-white/10 p-4 text-xs leading-relaxed text-side-fg">
-              <I n="shield-lock" className="mb-2 block text-lg text-brand-2" />
-              <span className="block font-semibold text-white">Controlled access environment</span>
-              Confidential product information.
-              <br />
-              Authorized personnel only.
-            </div>
-          )}
           {foot(collapsed)}
         </aside>
       )}

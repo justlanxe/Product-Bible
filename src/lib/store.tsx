@@ -366,6 +366,10 @@ function useStoreValue() {
     setUserId(null);
     setUnlocks({});
     setFails({});
+    // The next person to sign in on this tab should not see this person's last product search.
+    try {
+      sessionStorage.removeItem('opc-staff-search');
+    } catch {}
     setLoginNotice(reason ?? null);
     sb?.auth.signOut();
     setUsers([]);

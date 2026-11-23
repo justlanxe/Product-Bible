@@ -11,6 +11,8 @@ export const defaultSettings: Settings = {
   watermarkText: '',
   watermarkPosition: 'diagonal',
   watermarkOpacity: 35,
+  watermarkKind: 'text',
+  watermarkImage: '',
   nOtp: true,
   nVerify: true,
   nSystem: true,

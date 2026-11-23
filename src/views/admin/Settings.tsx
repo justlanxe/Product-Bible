@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { useStore } from '@/lib/store';
 import type { Settings as S, ThemeMode } from '@/lib/types';
+import { shrinkImage } from '@/utils/image';
 import {
   Button,
+  DEFAULT_WATERMARK,
   Card,
   CardHead,
   Field,
@@ -13,6 +15,7 @@ import {
   Select,
   Textarea,
   Toggle,
+  WatermarkLayer,
   cx,
 } from '@/components/ui';
 
@@ -105,13 +108,84 @@ export default function Settings() {
             label="Enable watermark"
             desc="Shown on product images for QA and Laboratory users"
           />
-          <Field label="Watermark Text">
-            <Input
-              value={s.watermarkText}
-              onChange={(e) => up({ watermarkText: e.target.value })}
-              disabled={!s.watermark}
-            />
+          <Field label="Watermark Type">
+            <div role="radiogroup" aria-label="Watermark type" className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['text', 'Text', 'fonts'],
+                  ['image', 'Image (logo)', 'image'],
+                ] as const
+              ).map(([k, label, icon]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={(s.watermarkKind ?? 'text') === k}
+                  disabled={!s.watermark}
+                  onClick={() => up({ watermarkKind: k })}
+                  className={cx(
+                    'flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50',
+                    (s.watermarkKind ?? 'text') === k ? 'border-brand bg-tint/40 text-okt' : 'border-line hover:bg-soft',
+                  )}
+                >
+                  <I n={icon} />
+                  {label}
+                </button>
+              ))}
+            </div>
           </Field>
+          {(s.watermarkKind ?? 'text') === 'text' ? (
+            <Field label="Watermark Text">
+              <Input
+                value={s.watermarkText}
+                onChange={(e) => up({ watermarkText: e.target.value })}
+                disabled={!s.watermark}
+              />
+            </Field>
+          ) : (
+            <Field
+              label="Watermark Image"
+              hint="A PNG with a transparent background works best. Without an upload, the Oracle Petroleum logo is used."
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="grid size-16 shrink-0 place-items-center rounded-lg border border-line bg-[repeating-conic-gradient(#e5e7eb_0%_25%,#fff_0%_50%)] bg-size-[12px_12px] p-1.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a data URL or the bundled logo */}
+                  <img src={s.watermarkImage || DEFAULT_WATERMARK} alt="Watermark image" className="max-h-full max-w-full" />
+                </span>
+                <label
+                  className={cx(
+                    'inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:bg-soft',
+                    !s.watermark && 'pointer-events-none opacity-50',
+                  )}
+                >
+                  <I n="upload" />
+                  Upload image
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    className="sr-only"
+                    disabled={!s.watermark}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        // Small and see-through: it is drawn over every product image.
+                        up({ watermarkImage: await shrinkImage(file, 400, true) });
+                      } catch (err) {
+                        toast('error', (err as Error).message);
+                      }
+                    }}
+                  />
+                </label>
+                {s.watermarkImage && (
+                  <Button variant="ghost" icon="arrow-counterclockwise" onClick={() => up({ watermarkImage: '' })}>
+                    Use Oracle Petroleum logo
+                  </Button>
+                )}
+              </div>
+            </Field>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Position">
               <Select
@@ -240,50 +314,18 @@ export default function Settings() {
   );
 }
 
+// The settings being edited, drawn over a sample image as product images will show them.
 function PreviewMark({ s }: { s: S }) {
   return (
     <div>
       <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Preview</p>
-      <div className="relative">
+      <div className="relative overflow-hidden rounded-lg">
         <ProductImage
           src="https://images.unsplash.com/photo-1611273426858-450d8e3c9fce?w=600&h=300&fit=crop&auto=format"
           alt="Watermark preview"
-          className="h-32 rounded-lg"
+          className="h-40 rounded-lg"
         />
-        {s.watermark && (
-          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg" aria-hidden="true">
-            {s.watermarkPosition === 'diagonal' &&
-              [22, 55, 88].map((t) => (
-                <span
-                  key={t}
-                  className="absolute left-1/2 whitespace-nowrap font-mono text-[10px] font-bold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
-                  style={{
-                    top: `${t}%`,
-                    opacity: s.watermarkOpacity / 100,
-                    transform: 'translate(-50%,-50%) rotate(-28deg)',
-                  }}
-                >
-                  {s.watermarkText}
-                </span>
-              ))}
-            {s.watermarkPosition === 'center' && (
-              <span
-                className="absolute left-1/2 top-1/2 w-4/5 -translate-x-1/2 -translate-y-1/2 text-center font-mono text-xs font-bold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
-                style={{ opacity: s.watermarkOpacity / 100 }}
-              >
-                {s.watermarkText}
-              </span>
-            )}
-            {s.watermarkPosition === 'bottom' && (
-              <span
-                className="absolute inset-x-0 bottom-0 bg-black/40 py-1 text-center font-mono text-[10px] font-bold text-white"
-                style={{ opacity: Math.max(s.watermarkOpacity / 100, 0.5) }}
-              >
-                {s.watermarkText}
-              </span>
-            )}
-          </div>
-        )}
+        {s.watermark && <WatermarkLayer s={s} />}
       </div>
     </div>
   );

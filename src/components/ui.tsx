@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useStore } from '@/lib/store';
+import type { Settings } from '@/lib/types';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 export const I = ({ n, className }: { n: string; className?: string }) => (
@@ -1074,7 +1075,6 @@ export function ProductImage({
 }) {
   const { settings } = useStore();
   const [bad, setBad] = useState(false);
-  const op = settings.watermarkOpacity / 100;
   return (
     <div className={cx('relative overflow-hidden bg-soft', className)}>
       {src && !bad ? (
@@ -1084,36 +1084,71 @@ export function ProductImage({
           <I n="image" />
         </div>
       )}
-      {watermark && settings.watermark && (
-        // A size container, so the watermark text scales with the image (cqw units below).
-        <div className="@container pointer-events-none absolute inset-0 select-none overflow-hidden" aria-hidden="true">
-          {settings.watermarkPosition === 'diagonal' &&
-            [18, 50, 82].map((t) => (
-              <span
-                key={t}
-                className="absolute left-1/2 whitespace-nowrap font-mono text-[clamp(12px,2.6cqw,22px)] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
-                style={{ top: `${t}%`, opacity: op, transform: 'translate(-50%,-50%) rotate(-28deg)' }}
-              >
-                {settings.watermarkText}
-              </span>
-            ))}
-          {settings.watermarkPosition === 'center' && (
-            <span
-              className="absolute left-1/2 top-1/2 w-4/5 -translate-x-1/2 -translate-y-1/2 text-center font-mono text-[clamp(13px,3.2cqw,26px)] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
-              style={{ opacity: op }}
-            >
-              {settings.watermarkText}
+      {watermark && settings.watermark && <WatermarkLayer s={settings} />}
+    </div>
+  );
+}
+
+// The Oracle Petroleum logo, used when an image watermark is chosen but none uploaded.
+export const DEFAULT_WATERMARK = '/logo.svg';
+
+// The watermark over a product image: the text, or the logo image, in the chosen position.
+// A size container, so it scales with the image (cqw units below).
+export function WatermarkLayer({ s }: { s: Settings }) {
+  const op = s.watermarkOpacity / 100;
+  if (s.watermarkKind === 'image') {
+    const src = s.watermarkImage || DEFAULT_WATERMARK;
+    const mark = (style: React.CSSProperties, width: string) => (
+      // eslint-disable-next-line @next/next/no-img-element -- a data URL or the bundled logo
+      <img src={src} alt="" draggable={false} className="absolute h-auto" style={{ width, opacity: op, ...style }} />
+    );
+    return (
+      <div className="@container pointer-events-none absolute inset-0 select-none overflow-hidden" aria-hidden="true">
+        {s.watermarkPosition === 'diagonal' &&
+          // A staggered pattern of small tilted logos across the whole image.
+          [
+            [25, 18],
+            [75, 18],
+            [50, 50],
+            [25, 82],
+            [75, 82],
+          ].map(([x, y]) => (
+            <span key={`${x}-${y}`}>
+              {mark({ left: `${x}%`, top: `${y}%`, transform: 'translate(-50%,-50%) rotate(-28deg)' }, '16cqw')}
             </span>
-          )}
-          {settings.watermarkPosition === 'bottom' && (
-            <span
-              className="absolute inset-x-0 bottom-0 bg-black/40 py-1.5 text-center font-mono text-[clamp(12px,2.2cqw,18px)] font-bold tracking-wider text-white"
-              style={{ opacity: Math.max(op, 0.5) }}
-            >
-              {settings.watermarkText}
-            </span>
-          )}
-        </div>
+          ))}
+        {s.watermarkPosition === 'center' && mark({ left: '50%', top: '50%', transform: 'translate(-50%,-50%)' }, '42cqw')}
+        {s.watermarkPosition === 'bottom' && mark({ right: '3cqw', bottom: '3cqw' }, '14cqw')}
+      </div>
+    );
+  }
+  return (
+    <div className="@container pointer-events-none absolute inset-0 select-none overflow-hidden" aria-hidden="true">
+      {s.watermarkPosition === 'diagonal' &&
+        [18, 50, 82].map((t) => (
+          <span
+            key={t}
+            className="absolute left-1/2 whitespace-nowrap font-mono text-[clamp(12px,2.6cqw,22px)] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
+            style={{ top: `${t}%`, opacity: op, transform: 'translate(-50%,-50%) rotate(-28deg)' }}
+          >
+            {s.watermarkText}
+          </span>
+        ))}
+      {s.watermarkPosition === 'center' && (
+        <span
+          className="absolute left-1/2 top-1/2 w-4/5 -translate-x-1/2 -translate-y-1/2 text-center font-mono text-[clamp(13px,3.2cqw,26px)] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
+          style={{ opacity: op }}
+        >
+          {s.watermarkText}
+        </span>
+      )}
+      {s.watermarkPosition === 'bottom' && (
+        <span
+          className="absolute inset-x-0 bottom-0 bg-black/40 py-1.5 text-center font-mono text-[clamp(12px,2.2cqw,18px)] font-bold tracking-wider text-white"
+          style={{ opacity: Math.max(op, 0.5) }}
+        >
+          {s.watermarkText}
+        </span>
       )}
     </div>
   );

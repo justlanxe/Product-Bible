@@ -207,6 +207,10 @@ export interface Settings {
   watermarkText: string;
   watermarkPosition: 'diagonal' | 'center' | 'bottom';
   watermarkOpacity: number;
+  // Text (watermarkText) or an image laid over product photos; an empty image means the
+  // Oracle Petroleum logo.
+  watermarkKind?: 'text' | 'image';
+  watermarkImage?: string;
   nOtp: boolean;
   nVerify: boolean;
   nSystem: boolean;
