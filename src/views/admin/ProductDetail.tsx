@@ -83,7 +83,7 @@ export default function AdminProductDetail({ id }: { id: string }) {
       <Card className="mb-6 grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <ProductGallery p={p} watermark={false} />
         <dl className="grid content-start gap-x-6 gap-y-4 sm:grid-cols-2">
-          <Info label="Product Code">
+          <Info label="Item Code">
             <Mono>{p.code}</Mono>
           </Info>
           <Info label="Brand">{p.category}</Info>
@@ -122,7 +122,7 @@ export default function AdminProductDetail({ id }: { id: string }) {
         <Card>
           <dl className="grid gap-5 sm:grid-cols-2">
             <Info label="Product Name">{p.name}</Info>
-            <Info label="Product Code">{p.code}</Info>
+            <Info label="Item Code">{p.code}</Info>
             <Info label="Laboratory Summary">{p.lab.description}</Info>
           </dl>
         </Card>

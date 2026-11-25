@@ -185,8 +185,11 @@ export function HotspotViewer({
   // The part whose photo is shown full size.
   const [zoom, setZoom] = useState<Hotspot | null>(null);
   const ptr = useRef('mouse');
-  // Each protected detail needs its own OTP; unlocking the product or another detail does not reveal it.
-  const unlocked = (h: Hotspot) => seesAll(role) || unlockExpiry(productId, 'hotspot', h.id) > now;
+  // QA: once the product itself is unlocked with an OTP, every protected detail on it is shown too.
+  // Other roles need a separate OTP for each protected detail.
+  const productUnlocked = role === 'qa' && unlockExpiry(productId) > now;
+  const unlocked = (h: Hotspot) =>
+    seesAll(role) || productUnlocked || unlockExpiry(productId, 'hotspot', h.id) > now;
 
   useEffect(() => {
     const close = () => setOpen(null);

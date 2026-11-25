@@ -158,7 +158,7 @@ export default function OtpApprovals() {
             <Info label="Requesting user">{who(view)?.name}</Info>
             <Info label="Role">{who(view) && ROLE_LABEL[who(view)!.role]}</Info>
             <Info label="Product">{prod(view)?.name}</Info>
-            <Info label="Product code">{prod(view)?.code}</Info>
+            <Info label="Item code">{prod(view)?.code}</Info>
             <Info label="Requested">
               {view.date} at {view.time}
             </Info>

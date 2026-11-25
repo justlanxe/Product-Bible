@@ -100,8 +100,8 @@ export interface ProductSheet {
   approvedBy: string;
 }
 
+// The item code is the product's own code (Product.code), entered once under Basic Product Information.
 export const SHEET_FIELDS: [keyof ProductSheet, string][] = [
-  ['itemCode', 'Item Code'],
   ['pdn', 'PDN'],
   ['completionDate', 'Completion Date'],
   ['stickerApproval', 'Sticker Design Approval Control No.'],

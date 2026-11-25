@@ -63,7 +63,8 @@ function ProductTable({
           />
           {role === 'qa' ? p.name : formulation(p)}
         </div>
-        <div className="mt-0.5 text-xs text-muted">{role === 'qa' ? <Mono>{p.code}</Mono> : p.name}</div>
+        {/* QA sees the item code in its own column, so only Laboratory needs a second line here. */}
+        {role !== 'qa' && <div className="mt-0.5 text-xs text-muted">{p.name}</div>}
       </div>
     ),
   };
@@ -71,7 +72,7 @@ function ProductTable({
   const item: Col<Product> = {
     key: 'i',
     header: 'Item Code',
-    render: (p) => (p.sheet?.itemCode ? <Mono>{p.sheet.itemCode}</Mono> : <span className="text-muted">—</span>),
+    render: (p) => <Mono>{p.code}</Mono>,
   };
   const cat_: Col<Product> = { key: 'c', header: 'Brand', sort: (p) => p.category, render: (p) => p.category };
   const stat: Col<Product> = {
@@ -165,7 +166,7 @@ function ProductTable({
     <Empty
       icon="search"
       title="Search to see products"
-      desc="Enter the full product code (for example FP1224-N) or choose a brand."
+      desc="Enter the full item code (for example FP1224-N) or choose a brand."
     />
   ) : rows.length === 0 ? (
       <Empty
@@ -202,7 +203,7 @@ function ProductTable({
   return (
     <>
       <PageHeader title={title} sub={sub} crumbs={[{ label: 'Dashboard', to: `/${role}` }, { label: crumb }]} />
-      <Toolbar search={q} onSearch={setQ} placeholder="Enter the exact product code">
+      <Toolbar search={q} onSearch={setQ} placeholder="Enter the exact item code">
         <FilterSelect label="Brand" value={cat} onChange={setCat} options={settings.categories} />
         {mode !== 'protected' && (
           <FilterSelect
@@ -291,7 +292,7 @@ export function History() {
     },
     {
       key: 'c',
-      header: role === 'qa' ? 'Product Code' : 'Product',
+      header: role === 'qa' ? 'Item Code' : 'Product',
       render: (v) => (role === 'qa' ? <Mono>{P(v.productId)?.code}</Mono> : P(v.productId)?.name),
     },
     {

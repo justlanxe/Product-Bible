@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-prod.ps1",
     "lint": "eslint",
     "db:seed": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-supabase.ts",
     "db:migrate": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrate-supabase.ts"

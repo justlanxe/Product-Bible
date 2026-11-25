@@ -25,7 +25,7 @@ export default function StaffDashboard() {
   const results = query ? t.search(query.code, query.brand) : [];
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!code.trim() && !brand) return setErr('Enter a product code or choose a brand.');
+    if (!code.trim() && !brand) return setErr('Enter an item code or choose a brand.');
     setErr('');
     const q = { code: code.trim(), brand };
     setQuery(q);
@@ -65,7 +65,7 @@ export default function StaffDashboard() {
       >
         <div className="flex flex-col gap-3 md:flex-row">
           <label className="relative flex-1">
-            <span className="sr-only">Product code</span>
+            <span className="sr-only">Item code</span>
             <I n="search" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
             <input
               value={code}
@@ -73,7 +73,7 @@ export default function StaffDashboard() {
                 setCode(e.target.value);
                 setErr('');
               }}
-              placeholder={t.role === 'qa' ? 'Enter the product code, e.g. FP1224-N' : 'Enter the product or formulation code'}
+              placeholder={t.role === 'qa' ? 'Enter the item code, e.g. FP1224-N' : 'Enter the product or formulation code'}
               className="h-12 w-full rounded-lg border-0 bg-white pl-11 pr-4 text-[15px] text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-4 focus:ring-brand-2/60"
             />
           </label>
@@ -115,7 +115,7 @@ export default function StaffDashboard() {
           sub={
             query
               ? [query.code && `Code "${query.code}"`, query.brand && `Brand ${query.brand}`].filter(Boolean).join(' · ')
-              : 'Products are shown only after you search by the exact product code or by brand.'
+              : 'Products are shown only after you search by the exact item code or by brand.'
           }
           action={
             query && (
@@ -153,11 +153,6 @@ export default function StaffDashboard() {
                   <Badge status={isLocked ? 'Locked' : 'Unlocked'} />
                 </div>
                 <CardHead title={p.name} sub={p.category} />
-                {p.sheet?.itemCode && (
-                  <div className="text-xs text-muted">
-                    Item Code <Mono>{p.sheet.itemCode}</Mono>
-                  </div>
-                )}
                 {left > 0 && (
                   <div className="flex items-center gap-2 text-xs text-okt">
                     <I n="clock" /> Access expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}

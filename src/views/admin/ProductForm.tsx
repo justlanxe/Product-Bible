@@ -176,7 +176,7 @@ export default function ProductForm({ id }: { id?: string }) {
     const cmp = (label: string, a: unknown, b: unknown) =>
       String(a) !== String(b) && out.push([label, String(a) || '—', String(b) || '—']);
     cmp('Product name', existing.name, f.name);
-    cmp('Product code', existing.code, f.code);
+    cmp('Item code', existing.code, f.code);
     cmp('Brand', existing.category, f.category);
     cmp('Status', existing.status, f.status);
     cmp('Image', existing.image, f.image);
@@ -221,9 +221,9 @@ export default function ProductForm({ id }: { id?: string }) {
   const validate = (draft: boolean) => {
     const e: Record<string, string> = {};
     if (!f.name.trim()) e.name = 'Enter the product name.';
-    if (!f.code.trim()) e.code = 'Enter a unique product code.';
+    if (!f.code.trim()) e.code = 'Enter a unique item code.';
     else if (products.some((p) => p.code.toLowerCase() === f.code.trim().toLowerCase() && p.id !== f.id))
-      e.code = 'This product code is already in use.';
+      e.code = 'This item code is already in use.';
     if (!draft) {
       if (!f.category) e.category = 'Choose a brand.';
       if (f.protect.enabled && !/^\d{6}$/.test(f.protect.accessCode))
@@ -235,7 +235,7 @@ export default function ProductForm({ id }: { id?: string }) {
     if (Object.keys(e).length) {
       const labels: Record<string, string> = {
         name: 'Product Name',
-        code: 'Product Code',
+        code: 'Item Code',
         category: 'Product Brand',
         accessCode: 'Access Code',
         maxAttempts: 'Maximum OTP Attempts',
@@ -256,6 +256,8 @@ export default function ProductForm({ id }: { id?: string }) {
         {
           ...f,
           code: f.code.trim(),
+          // Keep the old sheet field in step so anything still reading it sees the same code.
+          sheet: f.sheet ? { ...f.sheet, itemCode: f.code.trim() } : f.sheet,
           name: f.name.trim(),
           status: status ?? f.status,
           updated: now().date,
@@ -329,7 +331,7 @@ export default function ProductForm({ id }: { id?: string }) {
               placeholder="e.g. Gasoline RON 95 Premium"
             />
           </Field>
-          <Field label="Product Code" required error={err('code')}>
+          <Field label="Item Code" required error={err('code')}>
             <Input
               value={f.code}
               onChange={(e) => up({ code: e.target.value.toUpperCase() })}
