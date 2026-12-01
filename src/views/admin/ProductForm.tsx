@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { navigate, now, useStore } from '@/lib/store';
+import { accessMinutes, durationLabel } from '@/utils/helpers';
+import { navigate, now, useProductMedia, useStore } from '@/lib/store';
 import { clearDraft, loadDraft, saveDraft } from '@/lib/formDraft';
 import HotspotEditor from '@/components/PartEditor';
 import { Alert, Badge, Button, Card, Field, I, Input, Modal, PageHeader, Select, Textarea, Toggle, cx } from '@/components/ui';
@@ -42,7 +43,8 @@ const blank = (): Product => ({
   },
   assignedRole: 'both',
   assignedUser: '',
-  protect: { enabled: false, otp: true, accessCode: '', maxAttempts: 3 },
+  // New products start protected; switch it off to let assigned users open one directly.
+  protect: { enabled: true, maxAttempts: 3 },
   boxImage: '',
   boxHotspots: [],
   sheet: blankSheet(),
@@ -86,7 +88,26 @@ function Section({
   );
 }
 
+// Editing waits for the product's pictures: the form copies the product when it opens, and a
+// copy without them would save over the pictures. Once open, the form stays open.
 export default function ProductForm({ id }: { id?: string }) {
+  const { products } = useStore();
+  const existing = id ? products.find((p) => p.id === id) : undefined;
+  useProductMedia(existing);
+  const [open, setOpen] = useState(!existing || !!existing.mediaLoaded);
+  if (!open && existing?.mediaLoaded) setOpen(true);
+  if (!open)
+    return (
+      <Card>
+        <div className="flex items-center gap-2 text-sm text-muted" role="status">
+          <I n="arrow-repeat" className="animate-spin" /> Loading the product&apos;s pictures…
+        </div>
+      </Card>
+    );
+  return <ProductFormInner id={id} />;
+}
+
+function ProductFormInner({ id }: { id?: string }) {
   const { user, products, users, saveProduct, toast, settings } = useStore();
   const existing = id ? products.find((p) => p.id === id) : undefined;
   const [f, setF] = useState<Product>(() => existing ?? blank());
@@ -187,8 +208,6 @@ export default function ProductForm({ id }: { id?: string }) {
     cmp('Assigned role', existing.assignedRole, f.assignedRole);
     cmp('Assigned user', existing.assignedUser, f.assignedUser);
     cmp('Protection enabled', existing.protect.enabled, f.protect.enabled);
-    cmp('OTP required', existing.protect.otp, f.protect.otp);
-    cmp('Access code', existing.protect.accessCode, f.protect.accessCode);
     cmp('Max OTP attempts', existing.protect.maxAttempts, f.protect.maxAttempts);
     cmp('Box image', existing.boxImage ?? '', f.boxImage ?? '');
     SHEET_FIELDS.forEach(([k, label]) => cmp(`Sheet · ${label}`, existing.sheet?.[k] ?? '', f.sheet?.[k] ?? ''));
@@ -226,8 +245,6 @@ export default function ProductForm({ id }: { id?: string }) {
       e.code = 'This item code is already in use.';
     if (!draft) {
       if (!f.category) e.category = 'Choose a brand.';
-      if (f.protect.enabled && !/^\d{6}$/.test(f.protect.accessCode))
-        e.accessCode = 'Access code must be exactly 6 digits.';
       if (f.protect.enabled && (f.protect.maxAttempts < 1 || f.protect.maxAttempts > 5))
         e.maxAttempts = 'Choose between 1 and 5 attempts.';
     }
@@ -237,7 +254,6 @@ export default function ProductForm({ id }: { id?: string }) {
         name: 'Product Name',
         code: 'Item Code',
         category: 'Product Brand',
-        accessCode: 'Access Code',
         maxAttempts: 'Maximum OTP Attempts',
       };
       toast('error', `Product could not be saved. Please check: ${Object.keys(e).map((k) => labels[k]).join(', ')}.`);
@@ -505,8 +521,10 @@ export default function ProductForm({ id }: { id?: string }) {
         >
           <div className="sm:col-span-2">
             <Alert kind="info" title="Protected product information requires authorization.">
-              QA and Laboratory users must request and enter a one-time code approved by an Approver. Access lasts one
-              hour. Too many wrong attempts logs the user out.
+              When protection is on, QA and Laboratory users must request and enter a one-time code approved by an
+              Approver. Access lasts {durationLabel(accessMinutes(settings))} (set in Settings). Too many wrong
+              attempts logs the user out. When it is off, assigned users open the product directly; checks still
+              need a one-time code.
             </Alert>
           </div>
           <div className="divide-y divide-line rounded-lg border border-line px-4 sm:col-span-2">
@@ -516,82 +534,7 @@ export default function ProductForm({ id }: { id?: string }) {
               label="Enable Product Protection"
               desc="Hide details until the user is authorized"
             />
-            <Toggle
-              checked={f.protect.otp}
-              onChange={(otp) => prot({ otp })}
-              label="OTP Required"
-              desc="Off: users unlock with the access code below instead"
-            />
           </div>
-          <Field
-            label="Lock Code / Access Code"
-            error={err('accessCode')}
-            hint="6 digits. Used as the unlock code when OTP is not required."
-          >
-            <div className="flex gap-2">
-              <Input
-                value={f.protect.accessCode}
-                onChange={(e) =>
-                  prot({
-                    accessCode: e.target.value.replace(/\D/g, '').slice(0, 6),
-                  })
-                }
-                aria-invalid={!!err('accessCode')}
-                disabled={!f.protect.enabled}
-                inputMode="numeric"
-                placeholder="000000"
-                className="font-mono tracking-widest"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                icon="shuffle"
-                disabled={!f.protect.enabled}
-                onClick={() =>
-                  prot({
-                    accessCode: String(Math.floor(100000 + Math.random() * 900000)),
-                  })
-                }
-              >
-                Generate
-              </Button>
-            </div>
-          </Field>
-          <fieldset className="sm:col-span-2" disabled={!f.protect.enabled}>
-            <legend className="mb-2 text-sm font-medium">Protected Information</legend>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {[
-                'QA Information',
-                'Laboratory Information',
-                'Formulation Details',
-                'Testing Results',
-                'Product Documentation',
-                'Product Images',
-              ].map((k) => {
-                const on = (f.protect.fields ?? []).includes(k);
-                return (
-                  <label
-                    key={k}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm has-checked:border-brand has-checked:bg-tint/40 has-disabled:opacity-50"
-                  >
-                    <input
-                      type="checkbox"
-                      className="accent-brand"
-                      checked={on}
-                      onChange={() =>
-                        prot({
-                          fields: on
-                            ? (f.protect.fields ?? []).filter((x) => x !== k)
-                            : [...(f.protect.fields ?? []), k],
-                        })
-                      }
-                    />
-                    {k}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
           <Field label="Maximum OTP Attempts" error={err('maxAttempts')} hint="Default is 3">
             <Input
               type="number"

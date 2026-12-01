@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useStore } from '@/lib/store';
 import type { Settings as S, ThemeMode } from '@/lib/types';
 import { shrinkImage } from '@/utils/image';
+import { accessMinutes, durationLabel } from '@/utils/helpers';
 import {
   Button,
   DEFAULT_WATERMARK,
@@ -15,9 +16,9 @@ import {
   Select,
   Textarea,
   Toggle,
-  WatermarkLayer,
   cx,
 } from '@/components/ui';
+import { DEFAULT_WATERMARK_TEXT } from '@/utils/watermark';
 
 // Keeps blank lines while typing; save() drops them.
 const lines = (v: string) => v.split('\n');
@@ -81,6 +82,20 @@ export default function Settings() {
                 ))}
               </Select>
             </Field>
+            <Field
+              label="Product Access Duration"
+              hint={`Minutes a product or protected part stays open after its code is entered (5–1440). Now: ${durationLabel(accessMinutes(s))}.`}
+            >
+              <Input
+                type="number"
+                min={5}
+                max={1440}
+                step={5}
+                value={s.accessMinutes ?? 60}
+                onChange={(e) => up({ accessMinutes: Number(e.target.value) })}
+                onBlur={() => up({ accessMinutes: accessMinutes(s) })}
+              />
+            </Field>
             <Field label="Minimum Password Length">
               <Input
                 type="number"
@@ -135,9 +150,13 @@ export default function Settings() {
             </div>
           </Field>
           {(s.watermarkKind ?? 'text') === 'text' ? (
-            <Field label="Watermark Text">
+            <Field
+              label="Watermark Text"
+              hint="Left empty, it shows “CONFIDENTIAL”. You can also use {name}, {role}, {date} and {time}."
+            >
               <Input
                 value={s.watermarkText}
+                placeholder={DEFAULT_WATERMARK_TEXT}
                 onChange={(e) => up({ watermarkText: e.target.value })}
                 disabled={!s.watermark}
               />
@@ -193,7 +212,7 @@ export default function Settings() {
                 disabled={!s.watermark}
                 onChange={(e) => up({ watermarkPosition: e.target.value as S['watermarkPosition'] })}
               >
-                <option value="diagonal">Diagonal repeat</option>
+                <option value="diagonal">{s.watermarkKind === 'image' ? 'Repeat pattern' : 'Diagonal repeat'}</option>
                 <option value="center">Centered</option>
                 <option value="bottom">Bottom banner</option>
               </Select>
@@ -210,6 +229,18 @@ export default function Settings() {
               />
             </Field>
           </div>
+          <Toggle
+            checked={s.watermarkStamp !== false}
+            onChange={(v) => up({ watermarkStamp: v })}
+            label="Show viewer details"
+            desc="A small line with the viewer's name, role, date and time in a corner of each image"
+          />
+          <Toggle
+            checked={!!s.watermarkLens}
+            onChange={(v) => up({ watermarkLens: v })}
+            label="Blurred image, hover to preview"
+            desc="Images show blurred; a sharp, zoomed circle follows the mouse (or finger on phones)"
+          />
           <PreviewMark s={s} />
         </Group>
 
@@ -324,8 +355,9 @@ function PreviewMark({ s }: { s: S }) {
           src="https://images.unsplash.com/photo-1611273426858-450d8e3c9fce?w=600&h=300&fit=crop&auto=format"
           alt="Watermark preview"
           className="h-40 rounded-lg"
+          watermark
+          mark={s}
         />
-        {s.watermark && <WatermarkLayer s={s} />}
       </div>
     </div>
   );

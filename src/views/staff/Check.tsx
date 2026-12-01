@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { navigate } from '@/lib/store';
+import { navigate, useProductMedia } from '@/lib/store';
 import { useNow } from '@/hooks/useNow';
 import { parseLines, type Verdict, type Verification } from '@/lib/types';
 import {
@@ -31,6 +31,7 @@ export default function Check({ id }: { id: string }) {
   const s = useStaff();
   const { role, products, L, draft, done, saveVerification, toast, user, submitted } = s;
   const p = products.find((x) => x.id === id);
+  useProductMedia(p);
   const existing = p ? draft(p) : undefined;
   const base = p
     ? role === 'qa'
@@ -167,7 +168,7 @@ export default function Check({ id }: { id: string }) {
       )}
       <div className="grid gap-6 xl:grid-cols-[320px_1fr]">
         <Card pad={false} className="h-fit overflow-hidden">
-          <ProductImage src={p.image} alt={p.name} watermark className="aspect-[4/3] w-full" />
+          <ProductImage src={p.image} alt={p.name} watermark pending={!p.mediaLoaded} className="aspect-[4/3] w-full" />
           <div className="p-5 text-sm text-muted">{(role === 'qa' ? p.qa : p.lab).description}</div>
         </Card>
         <div className="space-y-6">

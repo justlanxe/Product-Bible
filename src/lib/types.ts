@@ -58,9 +58,10 @@ export interface Product {
   updatedBy?: string;
   protect: {
     enabled: boolean;
-    otp: boolean;
-    accessCode: string;
     maxAttempts: number;
+    // No longer used (unlocking always takes an approved OTP); may still be in saved products.
+    otp?: boolean;
+    accessCode?: string;
     fields?: string[];
   };
   hotspots?: Hotspot[];
@@ -70,6 +71,11 @@ export interface Product {
   sheet?: ProductSheet;
   // The Standard and Special formulations, each with its own description and MSDS text.
   formulas?: Formulas;
+  // False while only the light copy is loaded (no product / box image, no part photos); the
+  // pictures are fetched when the product is shown. Never save a product that is not loaded.
+  mediaLoaded?: boolean;
+  // Whether the product has a box image, known before the pictures load.
+  hasBoxImage?: boolean;
 }
 
 export interface Formula {
@@ -201,11 +207,17 @@ export interface Settings {
   // Oracle Petroleum logo.
   watermarkKind?: 'text' | 'image';
   watermarkImage?: string;
+  // A small "name · role · date time" line of the viewer in a corner of the image. On unless false.
+  watermarkStamp?: boolean;
+  // Show product images blurred, with a sharp magnifier circle under the pointer (finger on phones).
+  watermarkLens?: boolean;
   nOtp: boolean;
   nVerify: boolean;
   nSystem: boolean;
   nAssign: boolean;
   otpExpiryMinutes: number;
+  // How long a product or protected part stays open after its code is entered (default 60).
+  accessMinutes?: number;
   systemName: string;
   companyName: string;
   categories: string[];

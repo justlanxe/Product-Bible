@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { BOX_SPECS, formatSpecs, parseSpecs, type Hotspot } from '@/lib/types';
-import { joinImages, shrinkImage } from '@/utils/image';
+import { PHOTO, joinImages, shrinkImage } from '@/utils/image';
 import { imageBox, useImageRatio } from '@/hooks/useImageRatio';
 import {
   Alert,
@@ -14,7 +14,6 @@ import {
   ProductImage,
   Select,
   Textarea,
-  Toggle,
   cx,
 } from '@/components/ui';
 
@@ -66,8 +65,8 @@ export default function PartEditor({
     category: settings.hotspotCategories[0] ?? '',
     behavior: 'both',
     visibleTo: 'both',
-    // New parts start protected (OTP required), like the existing product sheets; untick "Requires OTP" to make one public.
-    protected: true,
+    // Parts no longer need their own OTP.
+    protected: false,
     x,
     y,
     width: size,
@@ -87,7 +86,7 @@ export default function PartEditor({
   // Joins another photo onto the right; existing parts shrink with the old image so they stay in place.
   const addSide = (file?: File) => {
     if (!file) return;
-    if (file.size > 5e6) return setError('Image must be smaller than 5 MB.');
+    if (file.size > PHOTO.MAX_BYTES) return setError(`Image must be smaller than ${PHOTO.MAX_BYTES / 1e6} MB.`);
     joinImages(image, file).then(
       ({ image: joined, share }) => {
         setError('');
@@ -414,13 +413,6 @@ export default function PartEditor({
                   <option value="admin">SuperAdmin only</option>
                 </Select>
               </Field>
-              <div className={cx(details && 'md:self-end md:pb-2')}>
-                <Toggle
-                  label="Requires OTP"
-                  checked={current.protected}
-                  onChange={(v) => update(current.id, { protected: v })}
-                />
-              </div>
               {details && (
                 <BoxSpecs
                   key={current.id}

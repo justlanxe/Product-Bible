@@ -4,6 +4,7 @@ import { FormulationPanel, PlainProductImage, ProductGallery, SheetCard } from '
 import { Alert, Badge, Button, Card, Empty, I, Mono, PageHeader } from '@/components/ui';
 import { Info } from '../admin/ProductDetail';
 import { formulation, useStaff } from '@/hooks/useStaff';
+import { accessMinutes, durationLabel } from '@/utils/helpers';
 
 export default function ProductView({ id }: { id: string }) {
   const s = useStaff();
@@ -53,7 +54,7 @@ export default function ProductView({ id }: { id: string }) {
   const mm = Math.max(0, Math.floor(left / 60000));
   const ss = Math.max(0, Math.floor((left % 60000) / 1000));
   // Laboratory: the Standard / Special formulation stays hidden until an approved code is entered.
-  const unlocked = left > 0;
+  const unlocked = !p.protect.enabled || left > 0;
   const requestAccess = () => navigate(`/${role}/access/${p.id}`);
   return (
     <>
@@ -66,12 +67,12 @@ export default function ProductView({ id }: { id: string }) {
         ]}
         actions={backToSearch}
       />
-      {unlocked && (
+      {p.protect.enabled && left > 0 && (
         <div className="mb-4">
           <Alert kind="info" title={`Unlocked · ${mm}:${String(ss).padStart(2, '0')} remaining`}>
             {role === 'lab'
-              ? 'The formulation details close automatically after one hour.'
-              : 'Access to this protected item ends automatically after one hour.'}
+              ? `The formulation details close automatically after ${durationLabel(accessMinutes(s.settings))}.`
+              : `Access to this protected item ends automatically after ${durationLabel(accessMinutes(s.settings))}.`}
           </Alert>
         </div>
       )}

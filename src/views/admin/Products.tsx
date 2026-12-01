@@ -12,7 +12,7 @@ import {
   IconButton,
   Mono,
   PageHeader,
-  ProductImage,
+  ProductThumb,
   Toolbar,
   type Col,
 } from '@/components/ui';
@@ -40,7 +40,7 @@ export default function Products() {
     {
       key: 'img',
       header: 'Image',
-      render: (p) => <ProductImage src={p.image} alt={p.name} className="size-12 rounded-lg" />,
+      render: (p) => <ProductThumb p={p} className="size-12 rounded-lg" />,
     },
     {
       key: 'name',

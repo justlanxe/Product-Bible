@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useProductMedia } from '@/lib/store';
 import { HotspotViewer } from '@/components/hotspots';
 import { useImageRatio } from '@/hooks/useImageRatio';
-import { Card, CardHead, I, ProductImage, cx } from '@/components/ui';
+import { Card, CardHead, I, ImageLoading, ProductImage, cx } from '@/components/ui';
 import {
   FORMULA_KINDS,
   SHEET_FIELDS,
@@ -12,6 +13,62 @@ import {
 } from '@/lib/types';
 
 const SIGNATORIES = new Set(['notedBy', 'preparedBy', 'approvedBy']);
+
+// The tallest the product picture may be on the page: the screen height less the app header,
+// page title and caption, so the whole picture (top included) is on screen at once.
+const PAGE_H = 'calc(100dvh - 13rem)';
+// In the full-screen view: the screen height less its title bar and padding.
+const FULL_H = 'calc(100dvh - 5.5rem)';
+
+// The corner button that opens the full-screen view.
+function FullscreenButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="View full screen"
+      title="View full screen"
+      className="absolute top-2 left-2 z-20 grid size-9 place-items-center rounded-lg bg-slate-950/60 text-white shadow-lg backdrop-blur-sm transition hover:bg-slate-950/80 focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
+      <I n="arrows-fullscreen" />
+    </button>
+  );
+}
+
+// A dark view over the whole window with the picture as large as it fits. Esc or the close
+// button leaves it. (Not the browser's fullscreen mode, which iPhones do not allow for pages.)
+function FullscreenView({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', key);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-70 flex flex-col bg-slate-950/95">
+      <div className="flex items-center justify-between gap-3 px-4 py-2 text-white">
+        <span className="truncate text-sm font-semibold">{title}</span>
+        <button
+          type="button"
+          onClick={onClose}
+          autoFocus
+          aria-label="Close full screen"
+          className="grid size-9 shrink-0 place-items-center rounded-lg text-lg hover:bg-white/10 focus-visible:outline-2"
+        >
+          <I n="x-lg" />
+        </button>
+      </div>
+      {/* m-auto (not flex centring) so nothing is ever cut off out of reach at the top. */}
+      <div className="flex min-h-0 flex-1 overflow-auto px-4 pb-4">
+        <div className="m-auto w-full">{children}</div>
+      </div>
+    </div>
+  );
+}
 
 // The product and box images as a gallery: thumbnails down the side, one large view with its
 // own hotspots. With no box image it is just the product image.
@@ -29,25 +86,53 @@ export function ProductGallery({
   clickOnly?: boolean;
 }) {
   const [view, setView] = useState<'product' | 'box'>('product');
+  const [full, setFull] = useState(false);
+  useProductMedia(p);
   const views = [
     { id: 'product' as const, label: 'Product', image: p.image, hotspots: p.hotspots ?? [] },
     ...(p.boxImage ? [{ id: 'box' as const, label: 'Box', image: p.boxImage, hotspots: p.boxHotspots ?? [] }] : []),
   ];
   const cur = views.find((v) => v.id === view) ?? views[0];
   const ratio = useImageRatio(cur.image);
+  if (!p.mediaLoaded)
+    return (
+      <div className="relative mx-auto aspect-[4/3] w-full max-w-xl overflow-hidden rounded-xl">
+        <ImageLoading label="Loading pictures…" />
+      </div>
+    );
+  const alt = cur.id === 'box' ? `${p.name} box` : p.name;
   const viewer = (
-    // Sized so the whole image fits on screen next to the thumbnails, without scrolling.
-    <div className="min-w-0" style={{ width: `min(100%, calc(62vh * ${ratio}))` }}>
+    // Sized so the whole image fits on screen next to the thumbnails.
+    <div className="relative min-w-0" style={{ width: `min(100%, calc(${PAGE_H} * ${ratio}))` }}>
       <HotspotViewer
         key={cur.id}
         image={cur.image}
-        alt={cur.id === 'box' ? `${p.name} box` : p.name}
+        alt={alt}
         hotspots={cur.hotspots}
         productId={p.id}
         watermark={watermark}
         clickOnly={clickOnly}
+        maxH={PAGE_H}
       />
+      <FullscreenButton onClick={() => setFull(true)} />
     </div>
+  );
+  const fullView = full && (
+    <FullscreenView title={alt} onClose={() => setFull(false)}>
+      {/* Parts and hover-to-preview work here too. */}
+      <div className="mx-auto w-full" style={{ maxWidth: `calc(${FULL_H} * ${ratio})` }}>
+        <HotspotViewer
+          key={`full-${cur.id}`}
+          image={cur.image}
+          alt={alt}
+          hotspots={cur.hotspots}
+          productId={p.id}
+          watermark={watermark}
+          clickOnly={clickOnly}
+          maxH={FULL_H}
+        />
+      </div>
+    </FullscreenView>
   );
   return (
     <div
@@ -78,16 +163,27 @@ export function ProductGallery({
         </div>
       )}
       {pinned ? <div className="flex w-full min-w-0 flex-1 justify-center">{viewer}</div> : viewer}
+      {fullView}
     </div>
   );
 }
 
 // Just the product image, uncropped and sized to fit the screen: no hotspots, no box view.
 export function PlainProductImage({ p }: { p: Product }) {
+  useProductMedia(p);
   const ratio = useImageRatio(p.image);
+  const [full, setFull] = useState(false);
   return (
-    <div className="mx-auto" style={{ width: `min(100%, calc(62vh * ${ratio}))`, aspectRatio: ratio }}>
-      <ProductImage src={p.image} alt={p.name} watermark className="size-full rounded-xl" />
+    <div className="relative mx-auto" style={{ width: `min(100%, calc(${PAGE_H} * ${ratio}))`, aspectRatio: ratio }}>
+      <ProductImage src={p.image} alt={p.name} watermark pending={!p.mediaLoaded} className="size-full rounded-xl" />
+      {p.mediaLoaded && <FullscreenButton onClick={() => setFull(true)} />}
+      {full && (
+        <FullscreenView title={p.name} onClose={() => setFull(false)}>
+          <div className="mx-auto" style={{ width: `min(100%, calc(${FULL_H} * ${ratio}))`, aspectRatio: ratio }}>
+            <ProductImage src={p.image} alt={p.name} watermark className="size-full rounded-xl" />
+          </div>
+        </FullscreenView>
+      )}
     </div>
   );
 }

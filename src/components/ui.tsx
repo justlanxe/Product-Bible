@@ -1,6 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { useStore } from '@/lib/store';
-import type { Settings } from '@/lib/types';
+import { useProductMedia, useStore } from '@/lib/store';
+import { ROLE_LABEL, type Settings } from '@/lib/types';
+import { renderWatermarked, viewerStamp, watermarkText } from '@/utils/watermark';
+import { PHOTO, prepareProductPhoto } from '@/utils/image';
+export { DEFAULT_WATERMARK } from '@/utils/watermark';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 export const I = ({ n, className }: { n: string; className?: string }) => (
@@ -694,14 +697,24 @@ export function FileUpload({
 }) {
   const [drag, setDrag] = useState(false);
   const [err, setErr] = useState('');
+  const [warn, setWarn] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Refuses photos too small to look sharp, warns on small or blurry ones, and scales large
+  // ones down instead of refusing them.
   const take = (f?: File) => {
     if (!f) return;
-    if (!f.type.startsWith('image/')) return setErr('Please choose an image file (PNG or JPG).');
-    if (f.size > 5e6) return setErr('Image must be smaller than 5 MB.');
-    setErr('');
-    const r = new FileReader();
-    r.onload = () => onChange(String(r.result));
-    r.readAsDataURL(f);
+    setBusy(true);
+    prepareProductPhoto(f)
+      .then(({ url, warning }) => {
+        setErr('');
+        setWarn(warning);
+        onChange(url);
+      })
+      .catch((e: Error) => {
+        setWarn('');
+        setErr(e.message);
+      })
+      .finally(() => setBusy(false));
   };
   return (
     <div>
@@ -746,7 +759,9 @@ export function FileUpload({
           <span className="text-sm font-semibold">
             {label}: drag and drop, or <span className="text-brand underline">browse</span>
           </span>
-          <span className="mt-1 text-xs text-muted">PNG or JPG, up to 5 MB</span>
+          <span className="mt-1 text-xs text-muted">
+            {busy ? 'Checking photo…' : `PNG or JPG, at least ${PHOTO.MIN_SIDE} px on the shorter side, up to ${PHOTO.MAX_BYTES / 1e6} MB`}
+          </span>
           <input type="file" accept="image/*" className="sr-only" onChange={(e) => take(e.target.files?.[0])} />
         </label>
       )}
@@ -754,6 +769,12 @@ export function FileUpload({
         <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-danger">
           <I n="exclamation-circle" />
           {err}
+        </p>
+      )}
+      {value && warn && !err && (
+        <p className="mt-1.5 flex items-start gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+          <I n="exclamation-triangle" className="mt-px" />
+          {warn}
         </p>
       )}
     </div>
@@ -1060,96 +1081,187 @@ export const FilterSelect = ({
 );
 
 /* ---------- Product image + watermark ---------- */
+// Shown while a picture is on its way: a soft pulsing panel with a spinner, and the words
+// "Loading picture…" when there is room (not in small list thumbnails).
+export function ImageLoading({ label = 'Loading picture…', className }: { label?: string; className?: string }) {
+  return (
+    <div
+      role="status"
+      aria-label={label}
+      className={cx('@container grid size-full place-items-center bg-soft', className)}
+    >
+      <span className="absolute inset-0 animate-pulse bg-line/40" aria-hidden="true" />
+      <span className="relative flex flex-col items-center gap-2 text-muted">
+        <span className="size-5 animate-spin rounded-full border-2 border-brand border-t-transparent @[8rem]:size-7" />
+        <span className="hidden text-xs font-medium @[9rem]:block">{label}</span>
+      </span>
+    </div>
+  );
+}
+
 export function ProductImage({
   src,
   alt,
   className,
   watermark,
+  mark,
+  fit = 'cover',
+  pending = false,
 }: {
   src: string;
   alt: string;
   className?: string;
   watermark?: boolean;
+  // Watermark settings to use instead of the saved ones (the Settings page preview).
+  mark?: Settings;
+  // 'contain' shows the whole image (part photos); 'cover' fills and crops (product images).
+  fit?: 'cover' | 'contain';
+  // The picture is still being fetched: show a placeholder.
+  pending?: boolean;
 }) {
-  const { settings } = useStore();
+  const { settings, user } = useStore();
   const [bad, setBad] = useState(false);
+  const s = mark ?? settings;
+  const on = !!(watermark && s.watermark && src);
+  const viewer = user ? { name: user.name, role: ROLE_LABEL[user.role] ?? user.role } : null;
+  // When the image was opened; fixed, so the image is not redrawn as the clock moves.
+  const [openedAt] = useState(() => new Date());
+  const text = on ? watermarkText(s, viewer, openedAt) : '';
+  const stamp = on && s.watermarkStamp !== false ? viewerStamp(viewer, openedAt) : '';
+  // The watermark is drawn into the image itself, so saving or opening the image keeps it.
+  // `burned: false` means the server blocked that and `url` is a mark-only overlay.
+  // "Blurred, hover to preview": the image shows blurred, with a sharp magnifier circle under the pointer.
+  const lensOn = on && !!s.watermarkLens;
+  const [out, setOut] = useState<{
+    key: string;
+    url: string;
+    burned: boolean;
+    w: number;
+    h: number;
+    blurUrl?: string;
+    cleanUrl?: string;
+  } | null>(
+    null,
+  );
+  const key = on
+    ? JSON.stringify([src, text, stamp, lensOn, s.watermarkKind, s.watermarkImage, s.watermarkPosition, s.watermarkOpacity])
+    : '';
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    const made: string[] = [];
+    renderWatermarked(src, s, text, stamp, lensOn)
+      .then((r) => {
+        made.push(...[r.url, r.blurUrl, r.cleanUrl].filter((u): u is string => !!u));
+        if (live) setOut({ key, ...r });
+        else made.forEach((u) => URL.revokeObjectURL(u));
+      })
+      .catch(() => live && setBad(true));
+    return () => {
+      live = false;
+      made.forEach((u) => URL.revokeObjectURL(u));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` covers src, text and s
+  }, [key]);
+  const ready = out && out.key === key ? out : null;
+  const box = useRef<HTMLDivElement>(null);
+  const [lens, setLens] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const moveLens = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect();
+    setLens({ x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height });
+  };
+  // The circle shows the sharp image at ZOOM× under the pointer, matching how the image is fitted.
+  const ZOOM = 2.5;
+  const lensStyle = (() => {
+    if (!lens || !ready) return null;
+    const k = (fit === 'contain' ? Math.min : Math.max)(lens.w / ready.w, lens.h / ready.h);
+    const dw = ready.w * k;
+    const dh = ready.h * k;
+    const ox = (lens.w - dw) / 2;
+    const oy = (lens.h - dh) / 2;
+    // The circle's size: about 55% of the picture's shorter side, between 150 and 280 px.
+    const L = Math.round(Math.min(280, Math.max(150, Math.min(lens.w, lens.h) * 0.55)));
+    return {
+      width: L,
+      height: L,
+      left: lens.x - L / 2,
+      top: lens.y - L / 2,
+      // The circle shows the photo itself, without the watermark.
+      backgroundImage: `url(${ready.cleanUrl ?? ready.url})`,
+      backgroundSize: `${dw * ZOOM}px ${dh * ZOOM}px`,
+      backgroundPosition: `${-((lens.x - ox) * ZOOM - L / 2)}px ${-((lens.y - oy) * ZOOM - L / 2)}px`,
+    } satisfies React.CSSProperties;
+  })();
+  // Which picture URLs have finished loading, so the loader stays up until the picture shows.
+  const [shown, setShown] = useState<Set<string>>(() => new Set());
+  const img = (url: string, extra = '') => (
+    <>
+      <img /* eslint-disable-line @next/next/no-img-element -- uploaded data-URL and blob images */
+        src={url}
+        alt={alt}
+        onLoad={() => setShown((x) => (x.has(url) ? x : new Set(x).add(url)))}
+        onError={() => setBad(true)}
+        className={cx('size-full', fit === 'contain' ? 'object-contain' : 'object-cover', extra)}
+      />
+      {!shown.has(url) && <ImageLoading className="absolute inset-0" />}
+    </>
+  );
   return (
-    <div className={cx('relative overflow-hidden bg-soft', className)}>
-      {src && !bad ? (
-        <img /* eslint-disable-line @next/next/no-img-element -- uploaded data-URL images */ src={src} alt={alt} onError={() => setBad(true)} className="size-full object-cover" />
-      ) : (
+    <div
+      ref={box}
+      className={cx('relative overflow-hidden bg-soft', ready?.blurUrl && 'cursor-zoom-in touch-none select-none', className)}
+      {...(ready?.blurUrl && {
+        onPointerEnter: moveLens,
+        onPointerMove: moveLens,
+        onPointerDown: moveLens,
+        onPointerLeave: () => setLens(null),
+        onPointerUp: (e: React.PointerEvent) => e.pointerType !== 'mouse' && setLens(null),
+        onPointerCancel: () => setLens(null),
+      })}
+    >
+      {pending ? (
+        <ImageLoading />
+      ) : !src || bad ? (
         <div className="grid size-full place-items-center text-3xl text-muted">
           <I n="image" />
         </div>
+      ) : !on ? (
+        img(src)
+      ) : !ready ? (
+        // Never show the unmarked image, not even while the marked one is being drawn.
+        <ImageLoading />
+      ) : ready.blurUrl ? (
+        <>
+          {img(ready.blurUrl)}
+          {lensStyle ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute rounded-full border-2 border-white bg-no-repeat shadow-[0_4px_18px_rgba(0,0,0,.45)] ring-1 ring-black/20"
+              style={lensStyle}
+            />
+          ) : (
+            <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white">
+              <I n="zoom-in" /> Hover to preview
+            </span>
+          )}
+        </>
+      ) : ready.burned ? (
+        img(ready.url)
+      ) : (
+        <>
+          {img(src)}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a blob URL */}
+          <img src={ready.url} alt="" aria-hidden="true" draggable={false} className={cx('pointer-events-none absolute inset-0 size-full', fit === 'contain' ? 'object-contain' : 'object-cover')} />
+        </>
       )}
-      {watermark && settings.watermark && <WatermarkLayer s={settings} />}
     </div>
   );
 }
 
-// The Oracle Petroleum logo, used when an image watermark is chosen but none uploaded.
-export const DEFAULT_WATERMARK = '/logo.svg';
-
-// The watermark over a product image: the text, or the logo image, in the chosen position.
-// A size container, so it scales with the image (cqw units below).
-export function WatermarkLayer({ s }: { s: Settings }) {
-  const op = s.watermarkOpacity / 100;
-  if (s.watermarkKind === 'image') {
-    const src = s.watermarkImage || DEFAULT_WATERMARK;
-    const mark = (style: React.CSSProperties, width: string) => (
-      // eslint-disable-next-line @next/next/no-img-element -- a data URL or the bundled logo
-      <img src={src} alt="" draggable={false} className="absolute h-auto" style={{ width, opacity: op, ...style }} />
-    );
-    return (
-      <div className="@container pointer-events-none absolute inset-0 select-none overflow-hidden" aria-hidden="true">
-        {s.watermarkPosition === 'diagonal' &&
-          // A staggered pattern of small tilted logos across the whole image.
-          [
-            [25, 18],
-            [75, 18],
-            [50, 50],
-            [25, 82],
-            [75, 82],
-          ].map(([x, y]) => (
-            <span key={`${x}-${y}`}>
-              {mark({ left: `${x}%`, top: `${y}%`, transform: 'translate(-50%,-50%) rotate(-28deg)' }, '16cqw')}
-            </span>
-          ))}
-        {s.watermarkPosition === 'center' && mark({ left: '50%', top: '50%', transform: 'translate(-50%,-50%)' }, '42cqw')}
-        {s.watermarkPosition === 'bottom' && mark({ right: '3cqw', bottom: '3cqw' }, '14cqw')}
-      </div>
-    );
-  }
-  return (
-    <div className="@container pointer-events-none absolute inset-0 select-none overflow-hidden" aria-hidden="true">
-      {s.watermarkPosition === 'diagonal' &&
-        [18, 50, 82].map((t) => (
-          <span
-            key={t}
-            className="absolute left-1/2 whitespace-nowrap font-mono text-[clamp(12px,2.6cqw,22px)] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
-            style={{ top: `${t}%`, opacity: op, transform: 'translate(-50%,-50%) rotate(-28deg)' }}
-          >
-            {s.watermarkText}
-          </span>
-        ))}
-      {s.watermarkPosition === 'center' && (
-        <span
-          className="absolute left-1/2 top-1/2 w-4/5 -translate-x-1/2 -translate-y-1/2 text-center font-mono text-[clamp(13px,3.2cqw,26px)] font-bold tracking-wider text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
-          style={{ opacity: op }}
-        >
-          {s.watermarkText}
-        </span>
-      )}
-      {s.watermarkPosition === 'bottom' && (
-        <span
-          className="absolute inset-x-0 bottom-0 bg-black/40 py-1.5 text-center font-mono text-[clamp(12px,2.2cqw,18px)] font-bold tracking-wider text-white"
-          style={{ opacity: Math.max(op, 0.5) }}
-        >
-          {s.watermarkText}
-        </span>
-      )}
-    </div>
-  );
+// A product's small list picture; fetches the product's pictures if they are not loaded yet.
+export function ProductThumb({ p, className }: { p: import('@/lib/types').Product; className?: string }) {
+  useProductMedia(p);
+  return <ProductImage src={p.image} alt={p.name} pending={!p.mediaLoaded} className={className} />;
 }
 
 /* ---------- Mini charts ---------- */

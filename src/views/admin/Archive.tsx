@@ -11,7 +11,7 @@ import {
   Mono,
   Modal,
   PageHeader,
-  ProductImage,
+  ProductThumb,
   Tabs,
   type Col,
 } from '@/components/ui';
@@ -59,7 +59,7 @@ export default function Archive() {
     {
       key: 'i',
       header: 'Image',
-      render: (p) => <ProductImage src={p.image} alt={p.name} className="size-12 rounded-lg" />,
+      render: (p) => <ProductThumb p={p} className="size-12 rounded-lg" />,
     },
     {
       key: 'n',

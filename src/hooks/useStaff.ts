@@ -25,8 +25,10 @@ export function useStaff() {
   const done = (p: Product) => submitted.some((v) => v.productId === p.id);
   const draft = (p: Product) => myVerifs.find((v) => v.productId === p.id && v.status === 'Draft');
   const state = (p: Product) => (done(p) ? 'Verified' : draft(p) ? 'In Progress' : 'Pending');
-  // Every product needs an approved access request and its code before its images and details show.
-  const protection = (p: Product): string => (s.canAccess(p) ? 'Unlocked' : 'Locked');
+  // A protected product needs an approved access request and its code before its images and
+  // details show; an unprotected one opens directly.
+  const protection = (p: Product): string =>
+    !p.protect.enabled ? 'Unprotected' : s.canAccess(p) ? 'Unlocked' : 'Locked';
   const L =
     role === 'qa'
       ? {

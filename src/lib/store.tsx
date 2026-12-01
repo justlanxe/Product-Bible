@@ -15,6 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { defaultSettings } from '@/services/data';
 import * as db from '@/services/db';
 import { supabase as sb } from '@/lib/supabase';
+import { accessMinutes } from '@/utils/helpers';
 
 export const now = () => {
   const d = new Date();
@@ -38,7 +39,8 @@ const NOT_CONFIGURED = 'Supabase is not configured. Add the keys to .env.local a
 async function loadAll(c: SupabaseClient) {
   const [us, pd, ot, vf, lg, nt, st] = await Promise.all([
     c.from('profiles').select('*').order('created'),
-    c.from('products').select('*').order('created', { ascending: false }),
+    // Without pictures: each product's images are fetched when it is shown (loadMedia).
+    c.from('products_light').select('*').order('created', { ascending: false }),
     c.from('otp_requests').select('*').order('date', { ascending: false }).order('time', { ascending: false }),
     c.from('verifications').select('*').order('date', { ascending: false }),
     c.from('logs').select('*').order('date', { ascending: false }).order('time', { ascending: false }).limit(1000),
@@ -49,7 +51,7 @@ async function loadAll(c: SupabaseClient) {
   if (failed?.error) throw new Error(failed.error.message);
   return {
     users: (us.data ?? []).map(db.toUser),
-    products: (pd.data ?? []).map(db.toProduct),
+    products: (pd.data ?? []).map(db.toLightProduct),
     otp: (ot.data ?? []).map(db.toOtp),
     verifs: (vf.data ?? []).map(db.toVerification),
     logs: (lg.data ?? []).map(db.toLog),
@@ -139,6 +141,26 @@ function useStoreValue() {
 
   const user = users.find((x) => x.id === userId) ?? null;
 
+  // Keep the signed-in user's unlocks (each lasts the Access Duration setting) and failed-code counts in this browser,
+  // so a page refresh or a new tab neither locks them out again nor resets their attempt limit.
+  // Restored when the user is set (sign-in or reload), cleared on sign-out.
+  const accessKey = userId ? `opc-access-${userId}` : '';
+  const restoreAccess = (id: string) => {
+    let saved: { unlocks?: Record<string, number>; fails?: Record<string, number> } = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(`opc-access-${id}`) ?? '{}');
+    } catch {}
+    const now = Date.now();
+    setUnlocks(Object.fromEntries(Object.entries(saved.unlocks ?? {}).filter(([, until]) => until > now)));
+    setFails(saved.fails ?? {});
+  };
+  useEffect(() => {
+    if (!accessKey) return;
+    try {
+      localStorage.setItem(accessKey, JSON.stringify({ unlocks, fails }));
+    } catch {}
+  }, [accessKey, unlocks, fails]);
+
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () =>
@@ -195,6 +217,7 @@ function useStoreValue() {
 
   // ---- auth ----
   const beginSession = (found: User) => {
+    restoreAccess(found.id);
     setUserId(found.id);
     setLoginNotice(null);
   };
@@ -260,6 +283,7 @@ function useStoreValue() {
     return () => {
       c.removeChannel(channel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on load; beginSession only sets state
   }, []);
 
   // If this tab's Supabase login ever changes to another account, reload so the screen
@@ -298,7 +322,17 @@ function useStoreValue() {
     const channel = c
       .channel(`live-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'otp_requests' }, apply(setOtp, db.toOtp))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, apply(setProducts, db.toProduct))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (e: Change) => {
+        // Kept light like the sign-in list; anyone viewing the product refetches its pictures.
+        // A live update can leave out unchanged large columns, so keep what is known about the box image.
+        if (e.eventType === 'DELETE') return setProducts((xs) => xs.filter((x) => x.id !== e.old.id));
+        const row = db.toLightProduct(e.new);
+        setProducts((xs) => {
+          const old = xs.find((x) => x.id === row.id);
+          if (old && !('box_image' in e.new)) row.hasBoxImage = old.hasBoxImage;
+          return old ? xs.map((x) => (x.id === row.id ? row : x)) : [row, ...xs];
+        });
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'verifications' },
@@ -355,6 +389,9 @@ function useStoreValue() {
         description: reason ? reason.msg : `${user.name} signed out.`,
         status: reason?.kind === 'error' ? 'Warning' : 'Success',
       });
+    try {
+      if (userId) localStorage.removeItem(`opc-access-${userId}`);
+    } catch {}
     setUserId(null);
     setUnlocks({});
     setFails({});
@@ -397,7 +434,51 @@ function useStoreValue() {
   };
 
   // ---- products ----
+  // Fetches a product's pictures (product / box image, part photos) and merges them in.
+  // Called when a product is shown; at most one request per product at a time.
+  const mediaLoading = useRef(new Set<string>());
+  const loadMedia = useCallback(
+    async (id: string) => {
+      if (!sb || mediaLoading.current.has(id)) return;
+      mediaLoading.current.add(id);
+      try {
+        const { data, error } = await sb
+          .from('products')
+          .select('image, box_image, hotspots, box_hotspots')
+          .eq('id', id)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return;
+        setProducts((ps) =>
+          ps.map((x) =>
+            x.id === id
+              ? {
+                  ...x,
+                  image: (data.image as string) ?? '',
+                  boxImage: (data.box_image as string | null) ?? '',
+                  hotspots: (data.hotspots as Product['hotspots']) ?? [],
+                  boxHotspots: (data.box_hotspots as Product['hotspots']) ?? [],
+                  hasBoxImage: !!data.box_image,
+                  mediaLoaded: true,
+                }
+              : x,
+          ),
+        );
+      } catch (e) {
+        toast('error', `The product pictures could not be loaded: ${(e as Error).message}`);
+      } finally {
+        mediaLoading.current.delete(id);
+      }
+    },
+    [toast],
+  );
   const saveProduct = (p: Product, isNew: boolean) => {
+    // A product edited from its light copy would save without its pictures and wipe them.
+    if (!isNew && !p.mediaLoaded) {
+      toast('error', 'The product pictures are still loading. Please try saving again in a moment.');
+      return;
+    }
+    p = { ...p, mediaLoaded: true, hasBoxImage: !!p.boxImage };
     setProducts((ps) => (isNew ? [p, ...ps] : ps.map((x) => (x.id === p.id ? p : x))));
     write('Product', (c) => c.from('products').upsert(db.fromProduct(p)));
     log({
@@ -560,8 +641,9 @@ function useStoreValue() {
       user.role === 'approver' ||
       ((p.assignedRole === 'both' || p.assignedRole === user.role) &&
         (!p.assignedUser || p.assignedUser === user.id) &&
-        // Every product's images and full details need an approved access request and its code.
-        unlockExpiry(p.id) > Date.now()));
+        // A protected product's images and full details need an approved access request and its
+        // code; an unprotected one opens directly for its assigned users.
+        (!p.protect.enabled || unlockExpiry(p.id) > Date.now())));
   const myRequest = (pid: string, scope: OtpScope = 'product', hid = '') => {
     const mine = otp.filter((r) => r.userId === userId && r.productId === pid && inScope(r, scope, hid));
     return mine.find((r) => !r.used && r.status !== 'Rejected') ?? mine[0];
@@ -689,10 +771,8 @@ function useStoreValue() {
         !!r.decidedAt &&
         Date.now() - new Date(r.decidedAt.replace(' ', 'T')).getTime() < settings.otpExpiryMinutes * 60000,
     );
-    // The product's static access code only opens the product, never protected hotspot details.
-    const accessOk = scope === 'product' && !p.protect.otp && code === p.protect.accessCode;
     let req: OtpRequest | undefined;
-    if (live && !accessOk) {
+    if (live) {
       if (!sb) req = live.code === code ? live : undefined;
       else {
         const res = await checkOtpCode(live.id, code).catch((e: Error) => {
@@ -703,13 +783,11 @@ function useStoreValue() {
         if (res.ok) req = live;
       }
     }
-    if (req || accessOk) {
-      if (req) {
-        const used = req.id;
-        // The verify route has already marked it used in Supabase.
-        setOtp((o) => o.map((x) => (x.id === used ? { ...x, used: true } : x)));
-      }
-      setUnlocks((u) => ({ ...u, [unlockKey(pid, scope, hid)]: Date.now() + 3600000 }));
+    if (req) {
+      const used = req.id;
+      // The verify route has already marked it used in Supabase.
+      setOtp((o) => o.map((x) => (x.id === used ? { ...x, used: true } : x)));
+      setUnlocks((u) => ({ ...u, [unlockKey(pid, scope, hid)]: Date.now() + accessMinutes(settings) * 60000 }));
       setFails((f) => ({ ...f, [pid]: 0 }));
       log({
         ...actor(),
@@ -825,6 +903,7 @@ function useStoreValue() {
     log,
     notify,
     saveProduct,
+    loadMedia,
     setProductArchived,
     deleteProduct,
     saveUser,
@@ -861,3 +940,14 @@ export const useStore = () => {
   if (!c) throw new Error('StoreProvider missing');
   return c;
 };
+
+// Makes sure a shown product has its pictures: starts loading them if only its light copy
+// (loaded at sign-in) is there. The product re-renders with them once they arrive.
+export function useProductMedia(p: Product | undefined) {
+  const { loadMedia } = useStore();
+  const id = p?.id;
+  const loaded = !!p?.mediaLoaded;
+  useEffect(() => {
+    if (id && !loaded) loadMedia(id);
+  }, [id, loaded, loadMedia]);
+}

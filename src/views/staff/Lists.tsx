@@ -210,7 +210,7 @@ function ProductTable({
             label="Protection"
             value={prot}
             onChange={setProt}
-            options={['Locked', 'Unlocked']}
+            options={['Locked', 'Unlocked', 'Unprotected']}
           />
         )}
         {mode === 'check' && (
@@ -257,7 +257,7 @@ export function ProtectedList() {
   const { mine } = useStaff();
   return (
     <ProductTable
-      rows={mine}
+      rows={mine.filter((p) => p.protect.enabled)}
       mode="protected"
       title="Protected Products"
       crumb="Protected Products"

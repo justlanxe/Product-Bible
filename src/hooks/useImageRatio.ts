@@ -20,9 +20,9 @@ export function useImageRatio(src: string, fallback = 4 / 3) {
 }
 
 // A box shaped exactly like the image, so it shows uncropped and hotspot percentages map onto it.
-// Tall images are narrowed so the box is never taller than most of the screen.
-export const imageBox = (ratio: number): CSSProperties => ({
+// Tall images are narrowed so the box is never taller than `maxH` (a CSS length).
+export const imageBox = (ratio: number, maxH = '75vh'): CSSProperties => ({
   aspectRatio: ratio,
-  width: `min(100%, calc(75vh * ${ratio}))`,
+  width: `min(100%, calc(${maxH} * ${ratio}))`,
   marginInline: 'auto',
 });

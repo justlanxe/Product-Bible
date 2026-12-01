@@ -9,7 +9,7 @@ import {
   I,
   Mono,
   PageHeader,
-  ProductImage,
+  ProductThumb,
   Stat,
   type Col,
 } from '@/components/ui';
@@ -25,7 +25,7 @@ export default function AdminDashboard() {
       header: 'Product / Formulation',
       render: (p) => (
         <div className="flex items-center gap-3">
-          <ProductImage src={p.image} alt={p.name} className="size-11 shrink-0 rounded-lg" />
+          <ProductThumb p={p} className="size-11 shrink-0 rounded-lg" />
           <div className="font-semibold">
             {p.name}
             <div className="mt-1">

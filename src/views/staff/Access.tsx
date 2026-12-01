@@ -3,6 +3,7 @@ import { navigate } from '@/lib/store';
 import { Alert, Button, Card, Empty, Field, I, Input, OtpInput, PageHeader } from '@/components/ui';
 import { useStaff } from '@/hooks/useStaff';
 import { useNow } from '@/hooks/useNow';
+import { accessMinutes, durationLabel } from '@/utils/helpers';
 
 export default function Access({ id, next }: { id: string; next: string }) {
   const s = useStaff();
@@ -42,21 +43,14 @@ export default function Access({ id, next }: { id: string; next: string }) {
     );
 
   const req = myRequest(id);
-  // Every product needs an approved one-time code. The only exception: viewing (not checking) a
-  // protected product the Super Admin set up with a fixed access code instead of OTP.
-  const needsOtp = !(p.protect.enabled && !p.protect.otp && p.protect.accessCode) || next === 'check';
+  // Unlocking always takes a one-time code approved by an Approver.
   const left = attemptsLeft(id);
   const expired =
     req?.status === 'Approved' &&
     !!req.decidedAt &&
     now - new Date(req.decidedAt.replace(' ', 'T')).getTime() >= s.settings.otpExpiryMinutes * 60000;
-  const stage = !needsOtp
-    ? 'code'
-    : !req || req.status === 'Rejected' || req.used || expired
-      ? 'request'
-      : req.status === 'Pending'
-        ? 'wait'
-        : 'enter';
+  const stage =
+    !req || req.status === 'Rejected' || req.used || expired ? 'request' : req.status === 'Pending' ? 'wait' : 'enter';
 
   const submit = async () => {
     if (code.length < 6) return setErr('Please enter the 6-digit code.');
@@ -65,7 +59,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
     setBusy(false);
     if (r.ok) {
       setOkay(true);
-      toast('success', 'Access granted. This product stays unlocked for 1 hour.');
+      toast('success', `Access granted. This product stays unlocked for ${durationLabel(accessMinutes(s.settings))}.`);
       return;
     }
     if (r.lockedOut) return;
@@ -115,7 +109,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
           {okay ? (
             <div className="mt-6 space-y-4" role="status">
               <Alert kind="success" title="Access Granted">
-                This product/formulation has been unlocked for 1 hour.
+                This product/formulation has been unlocked for {durationLabel(accessMinutes(s.settings))}.
               </Alert>
               <Button className="w-full" onClick={() => navigate(target)}>
                 Continue
@@ -149,7 +143,7 @@ export default function Access({ id, next }: { id: string; next: string }) {
             </div>
           ) : (
             <div className={`mt-6 space-y-4 ${shake ? 'animate-[shake_.4s]' : ''}`}>
-              <Field label={stage === 'code' ? 'Enter the 6-digit access code' : 'Enter the 6-digit OTP'} error={err}>
+              <Field label="Enter the 6-digit OTP" error={err}>
                 <OtpInput
                   value={code}
                   onChange={(v) => {
@@ -172,18 +166,14 @@ export default function Access({ id, next }: { id: string; next: string }) {
                   Cancel
                 </Button>
               </div>
-              {stage === 'enter' && (
-                <button
-                  className="text-sm font-medium text-okt hover:underline disabled:text-muted disabled:no-underline"
-                  disabled={cool > 0}
-                  onClick={resend}
-                >
-                  {cool > 0 ? `Resend OTP in ${cool}s` : 'Resend OTP'}
-                </button>
-              )}
-              {stage === 'enter' && (
-                <p className="text-xs text-muted">Your code was sent to the email address on your profile.</p>
-              )}
+              <button
+                className="text-sm font-medium text-okt hover:underline disabled:text-muted disabled:no-underline"
+                disabled={cool > 0}
+                onClick={resend}
+              >
+                {cool > 0 ? `Resend OTP in ${cool}s` : 'Resend OTP'}
+              </button>
+              <p className="text-xs text-muted">Your code was sent to the email address on your profile.</p>
             </div>
           )}
         </Card>

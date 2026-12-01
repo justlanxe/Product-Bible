@@ -3,6 +3,7 @@ import { useNow } from '@/hooks/useNow';
 import { Badge, Button, Card, CardHead, Empty, I, Mono, PageHeader } from '@/components/ui';
 import { useStaff } from '@/hooks/useStaff';
 import { ROLE_LABEL } from '@/lib/types';
+import { accessMinutes, durationLabel } from '@/utils/helpers';
 
 // The last search, so coming back from a product shows the same results. Per browser tab only.
 const KEY = 'opc-staff-search';
@@ -150,7 +151,7 @@ export default function StaffDashboard() {
               <div className="space-y-4 p-5">
                 <div className="flex items-center justify-between">
                   <Mono>{p.code}</Mono>
-                  <Badge status={isLocked ? 'Locked' : 'Unlocked'} />
+                  <Badge status={!p.protect.enabled ? 'Unprotected' : isLocked ? 'Locked' : 'Unlocked'} />
                 </div>
                 <CardHead title={p.name} sub={p.category} />
                 {left > 0 && (
@@ -181,8 +182,8 @@ export default function StaffDashboard() {
         })}
       </div>
       <div className="mt-6 flex items-center gap-2 text-xs text-muted">
-        <I n="shield-lock" /> Product images and full details require an approved request and a one-time code. Access
-        expires after one hour.
+        <I n="shield-lock" /> Protected products&apos; images and full details require an approved request and a
+        one-time code. Access expires after {durationLabel(accessMinutes(t.settings))}.
       </div>
     </>
   );

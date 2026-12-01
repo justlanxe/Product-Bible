@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@/lib/store';
-import { useNow } from '@/hooks/useNow';
 import { imageBox, useImageRatio } from '@/hooks/useImageRatio';
 import { HOTSPOT_BEHAVIOR, HOTSPOT_VISIBLE, parseSpecs, type Hotspot, type Role } from '@/lib/types';
 import {
   Alert,
-  Badge,
   Button,
   Confirm,
   Empty,
@@ -14,24 +12,23 @@ import {
   I,
   Input,
   Modal,
-  OtpInput,
   ProductImage,
   Select,
   Textarea,
   cx,
 } from '@/components/ui';
 
-// Super Admins and Approvers see every part, protected ones included, without a code.
+// Super Admins and Approvers see every part, whoever it is shown to.
 const seesAll = (role: Role) => role === 'admin' || role === 'approver';
 export const canSee = (h: Hotspot, role: Role) => seesAll(role) || h.visibleTo === 'both' || h.visibleTo === role;
 const clamp = (n: number) => Math.min(98, Math.max(2, Math.round(n * 10) / 10));
 
-function Marker({ h, n, active, onClick }: { h: Hotspot; n: number; active: boolean; onClick?: () => void }) {
+// `n`: show the part's number instead (the admin editor, to match its parts table).
+function Marker({ active, n, onClick }: { active: boolean; n?: number; onClick?: () => void }) {
   return (
     <span
       className={cx(
-        'relative grid size-7 place-items-center rounded-full border-2 border-white text-[11px] font-bold text-brand-fg shadow-lg transition-transform duration-150',
-        h.protected ? 'bg-warn' : 'bg-brand',
+        'relative grid size-7 place-items-center rounded-full border-2 border-white bg-brand text-[13px] font-bold text-brand-fg shadow-lg transition-transform duration-150',
         active ? 'scale-125 ring-4 ring-brand-2/60' : 'hover:scale-110',
       )}
       onClick={onClick}
@@ -42,117 +39,9 @@ function Marker({ h, n, active, onClick }: { h: Hotspot; n: number; active: bool
           aria-hidden="true"
         />
       )}
-      {h.protected ? <I n="lock-fill" className="text-[11px]" /> : n}
+      {/* For viewers every part looks the same: a plus marks "there is a part here". */}
+      {n ?? <I n="plus-lg" />}
     </span>
-  );
-}
-
-function ProtectedModal({
-  open,
-  onClose,
-  productId,
-  hid,
-  name,
-}: {
-  open: boolean;
-  onClose: () => void;
-  productId: string;
-  // The one hotspot this request, approval and code are for.
-  hid: string;
-  name: string;
-}) {
-  const { user, myRequest, requestOtp, verifyOtp, attemptsLeft, resendOtp, log, toast, settings } = useStore();
-  const now = useNow();
-  const [code, setCode] = useState('');
-  const [err, setErr] = useState('');
-  // While the code is being checked, so a double click does not send it twice.
-  const [busy, setBusy] = useState(false);
-  const req = myRequest(productId, 'hotspot', hid);
-  // An old approval past its expiry needs a fresh request and a new Approver approval.
-  const expired =
-    req?.status === 'Approved' &&
-    (!req.decidedAt || now - new Date(req.decidedAt.replace(' ', 'T')).getTime() >= settings.otpExpiryMinutes * 60000);
-  const stage =
-    !req || req.status === 'Rejected' || req.used || expired ? 'request' : req.status === 'Pending' ? 'wait' : 'enter';
-  const left = attemptsLeft(productId);
-  const go = async () => {
-    setBusy(true);
-    const r = await verifyOtp(productId, code, 'hotspot', hid);
-    setBusy(false);
-    if (r.ok) {
-      log({
-        user: user!.name,
-        role: user!.role,
-        action: 'Protected Detail Access',
-        module: 'Security',
-        description: `${user!.name} verified OTP and revealed protected hotspot "${name}".`,
-        status: 'Success',
-      });
-      toast('success', 'Protected detail unlocked.');
-      setCode('');
-      onClose();
-    } else if (!r.lockedOut) {
-      setErr(
-        r.left === 1
-          ? 'Invalid OTP. Final attempt before you are logged out.'
-          : `Invalid OTP. ${r.left} attempts remaining.`,
-      );
-      setCode('');
-    }
-  };
-  return (
-    <Modal open={open} onClose={onClose} size="sm" title="Protected Detail" icon="lock-fill">
-      <div className="space-y-4">
-        <p className="text-sm text-muted">
-          “{name}” contains sensitive information. Verify with a one-time code to reveal it.
-        </p>
-        {stage === 'request' && (
-          <>
-            {expired && <Alert kind="warning" title="Access code expired">Request a new one-time code to continue.</Alert>}
-            {req?.status === 'Rejected' && (
-              <Alert kind="error" title="Request rejected">Your last request was rejected. You can send a new one.</Alert>
-            )}
-            <Alert kind="info">An Approver must approve your request first.</Alert>
-            <Button className="w-full" icon="send" onClick={() => requestOtp(productId, '', 'hotspot', hid)}>
-              Request OTP
-            </Button>
-          </>
-        )}
-        {stage === 'wait' && (
-          <Alert kind="info" title="Waiting for approval">
-            Your request is with an Approver.
-          </Alert>
-        )}
-        {stage === 'enter' && (
-          <>
-            <Alert kind="success" title="Approved by an Approver">
-              Enter the one-time code sent to your registered email.
-            </Alert>
-            <Field label="Enter the 6-digit OTP" error={err}>
-              <OtpInput
-                value={code}
-                onChange={(v) => {
-                  setCode(v);
-                  setErr('');
-                }}
-                invalid={!!err}
-              />
-            </Field>
-            <p className={cx('text-sm font-medium', left <= 1 ? 'text-danger' : 'text-muted')}>
-              Attempts remaining: {left}
-            </p>
-            <div className="flex gap-2">
-              <Button className="flex-1" icon="check2-circle" disabled={code.length < 6 || busy} onClick={go}>
-                {busy ? 'Checking…' : 'Verify'}
-              </Button>
-              <Button variant="outline" onClick={() => resendOtp(productId, 'hotspot', hid)}>
-                Resend
-              </Button>
-            </div>
-          </>
-        )}
-      </div>
-    </Modal>
   );
 }
 
@@ -160,36 +49,32 @@ export function HotspotViewer({
   image,
   alt,
   hotspots,
-  productId,
   className,
   watermark = true,
   clickOnly = false,
+  maxH = '75vh',
 }: {
   image: string;
   alt: string;
   hotspots: Hotspot[];
-  productId: string;
+  // Kept for callers; parts no longer need a per-part code.
+  productId?: string;
   className?: string;
   watermark?: boolean;
   // Details open only when a marker is clicked, whatever each part's hover setting.
   clickOnly?: boolean;
+  // The tallest the picture may be (a CSS length).
+  maxH?: string;
 }) {
-  const { user, unlockExpiry } = useStore();
-  const now = useNow();
+  const { user } = useStore();
   const ratio = useImageRatio(image);
   const role = user!.role;
   const list = hotspots.filter((h) => canSee(h, role));
   const [open, setOpen] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
-  const [verify, setVerify] = useState<Hotspot | null>(null);
   // The part whose photo is shown full size.
   const [zoom, setZoom] = useState<Hotspot | null>(null);
   const ptr = useRef('mouse');
-  // QA: once the product itself is unlocked with an OTP, every protected detail on it is shown too.
-  // Other roles need a separate OTP for each protected detail.
-  const productUnlocked = role === 'qa' && unlockExpiry(productId) > now;
-  const unlocked = (h: Hotspot) =>
-    seesAll(role) || productUnlocked || unlockExpiry(productId, 'hotspot', h.id) > now;
 
   useEffect(() => {
     const close = () => setOpen(null);
@@ -216,12 +101,11 @@ export function HotspotViewer({
 
   return (
     <div className={className}>
-      <div className="relative" style={{ ...imageBox(ratio), containerType: 'size' }}>
+      <div className="relative" style={{ ...imageBox(ratio, maxH), containerType: 'size' }}>
         <ProductImage src={image} alt={alt} watermark={watermark} className="size-full" />
         {list.map((h) => {
           const idx = hotspots.indexOf(h) + 1;
           const active = open === h.id;
-          const shown = !h.protected || unlocked(h);
           const behavior = clickOnly ? 'click' : h.behavior;
           const hx =
             h.x < 35 ? 'left-0 -translate-x-3' : h.x > 65 ? 'right-0 translate-x-3' : 'left-1/2 -translate-x-1/2';
@@ -239,7 +123,7 @@ export function HotspotViewer({
             >
               <button
                 type="button"
-                aria-label={`${h.name}${h.protected && !shown ? ' (protected)' : ''}`}
+                aria-label={`Part ${idx}: ${h.name}`}
                 aria-expanded={active}
                 className="absolute -left-3.5 -top-3.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
                 onPointerEnter={(e) => {
@@ -260,7 +144,7 @@ export function HotspotViewer({
                   }
                 }}
               >
-                <Marker h={h} n={idx} active={active} />
+                <Marker active={active} />
               </button>
               {active && (
                 <div
@@ -273,30 +157,12 @@ export function HotspotViewer({
                   style={{ animation: 'pop .15s ease-out' }}
                 >
                   <div className="flex items-center gap-2 text-sm font-bold text-fg">
-                    {h.protected && (
-                      <I n={shown ? 'unlock-fill' : 'lock-fill'} className={shown ? 'text-brand' : 'text-warn'} />
-                    )}
                     {h.name}
                   </div>
                   <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
                     {h.category}
                   </div>
-                  {shown ? (
-                    <PartDetails h={h} onZoom={() => setZoom(h)} />
-                  ) : (
-                    <>
-                      <p className="flex items-center gap-1.5 text-sm font-semibold text-warn">
-                        <I n="lock-fill" />
-                        Protected Detail
-                      </p>
-                      <p className="mt-1 text-xs text-muted">
-                        OTP verification is required to reveal this description.
-                      </p>
-                      <Button className="mt-2 min-h-8! w-full text-xs!" icon="key" onClick={() => setVerify(h)}>
-                        Verify with OTP
-                      </Button>
-                    </>
-                  )}
+                  <PartDetails h={h} onZoom={() => setZoom(h)} watermark={watermark} />
                 </div>
               )}
             </div>
@@ -310,13 +176,15 @@ export function HotspotViewer({
           {clickOnly ? 'Click a marker to see its details.' : 'Hover over, or tap, a marker to learn more.'}
         </p>
       )}
-      {verify && (
-        <ProtectedModal open onClose={() => setVerify(null)} productId={productId} hid={verify.id} name={verify.name} />
-      )}
       {zoom?.photo && (
         <Modal open onClose={() => setZoom(null)} size="lg" title={zoom.name} icon="image">
-          {/* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL image */}
-          <img src={zoom.photo} alt={zoom.name} className="mx-auto max-h-[75vh] w-full rounded-lg bg-white object-contain" />
+          <ProductImage
+            src={zoom.photo}
+            alt={zoom.name}
+            watermark={watermark}
+            fit="contain"
+            className="h-[75vh] max-h-[75vh] w-full rounded-lg bg-white"
+          />
         </Modal>
       )}
     </div>
@@ -324,7 +192,7 @@ export function HotspotViewer({
 }
 
 // What a part's tooltip shows: its photo, sheet details, description and spec lines.
-function PartDetails({ h, onZoom }: { h: Hotspot; onZoom: () => void }) {
+function PartDetails({ h, onZoom, watermark }: { h: Hotspot; onZoom: () => void; watermark: boolean }) {
   const rows: [string, string][] = [
     ['Item Code', h.itemCode ?? ''],
     ['Packaging Type', h.packagingType ?? ''],
@@ -340,8 +208,13 @@ function PartDetails({ h, onZoom }: { h: Hotspot; onZoom: () => void }) {
           title="Click to enlarge"
           className="group relative block w-full cursor-zoom-in rounded-lg"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- uploaded data-URL image */}
-          <img src={h.photo} alt={h.name} className="h-28 w-full rounded-lg border border-line bg-white object-contain" />
+          <ProductImage
+            src={h.photo}
+            alt={h.name}
+            watermark={watermark}
+            fit="contain"
+            className="h-28 w-full rounded-lg border border-line bg-white"
+          />
           <span className="absolute right-1.5 bottom-1.5 grid size-6 place-items-center rounded-md bg-slate-950/60 text-xs text-white opacity-80 group-hover:opacity-100">
             <I n="zoom-in" />
           </span>
@@ -575,7 +448,7 @@ export function HotspotEditor({
                     }
                   }}
                 >
-                  <Marker h={h} n={i + 1} active={sel === h.id} />
+                  <Marker n={i + 1} active={sel === h.id} />
                 </button>
               ))}
             </div>
@@ -605,7 +478,6 @@ export function HotspotEditor({
                     <th className="px-3 py-2">Hotspot</th>
                     <th className="px-3 py-2">Category</th>
                     <th className="px-3 py-2">Visible To</th>
-                    <th className="px-3 py-2">Protection</th>
                     <th className="px-3 py-2 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -625,12 +497,6 @@ export function HotspotEditor({
                       </td>
                       <td className="px-3 py-2 text-muted">{h.category}</td>
                       <td className="px-3 py-2 text-muted">{HOTSPOT_VISIBLE[h.visibleTo]}</td>
-                      <td className="px-3 py-2">
-                        <Badge
-                          status={h.protected ? 'Locked' : 'Active'}
-                          label={h.protected ? 'Protected' : 'Public'}
-                        />
-                      </td>
                       <td className="px-3 py-2">
                         <div className="flex justify-end gap-1">
                           <Button
@@ -746,15 +612,6 @@ export function HotspotEditor({
                     {v}
                   </option>
                 ))}
-              </Select>
-            </Field>
-            <Field label="Protection Status">
-              <Select
-                value={edit.protected ? 'p' : 'o'}
-                onChange={(e) => setEdit({ ...edit, protected: e.target.value === 'p' })}
-              >
-                <option value="o">Public Detail</option>
-                <option value="p">Protected Detail / OTP Required</option>
               </Select>
             </Field>
             <Field label="X Position (%)">

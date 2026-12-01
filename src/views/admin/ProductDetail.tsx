@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { navigate, useStore } from '@/lib/store';
-import { assignLabel } from '@/utils/helpers';
+import { accessMinutes, assignLabel, durationLabel } from '@/utils/helpers';
 import { SHEET_FIELDS } from '@/lib/types';
 import { FormulationPanel, ProductGallery, SheetCard } from '@/components/ProductSheet';
 import {
@@ -10,7 +10,6 @@ import {
   Card,
   DataTable,
   Empty,
-  I,
   Mono,
   PageHeader,
   Tabs,
@@ -25,10 +24,9 @@ export const Info = ({ label, children }: { label: string; children: ReactNode }
 );
 
 export default function AdminProductDetail({ id }: { id: string }) {
-  const { products, users, logs, verifs } = useStore();
+  const { products, users, logs, verifs, settings } = useStore();
   const p = products.find((x) => x.id === id);
   const [tab, setTab] = useState<'general' | 'lab' | 'protect' | 'activity'>('general');
-  const [reveal, setReveal] = useState(false);
   if (!p)
     return (
       <Empty
@@ -152,13 +150,11 @@ export default function AdminProductDetail({ id }: { id: string }) {
             title={p.protect.enabled ? 'This product is protected.' : 'This product is not protected.'}
           >
             {p.protect.enabled
-              ? 'QA and Laboratory users need an approved one-time code. Access lasts 1 hour.'
-              : 'Anyone assigned to this product can open it directly.'}
+              ? `QA and Laboratory users need an approved one-time code. Access lasts ${durationLabel(accessMinutes(settings))}.`
+              : 'Anyone assigned to this product can open it directly. Checks still need a one-time code.'}
           </Alert>
           <dl className="grid gap-5 sm:grid-cols-3">
-            <Info label="OTP Required">{p.protect.otp ? 'Yes' : 'No'}</Info>
             <Info label="Maximum OTP Attempts">{p.protect.maxAttempts}</Info>
-            <Info label="Protected Fields">{(p.protect.fields ?? []).join(', ') || 'All product information'}</Info>
             <Info label="Assigned To">
               {p.assignedUser
                 ? 'Specific user'
@@ -167,22 +163,6 @@ export default function AdminProductDetail({ id }: { id: string }) {
                   : p.assignedRole === 'qa'
                     ? 'All QA users'
                     : 'All Laboratory users'}
-            </Info>
-            <Info label="Lock / Access Code">
-              <span className="inline-flex items-center gap-2">
-                <span className="font-mono tracking-widest">
-                  {p.protect.accessCode ? (reveal ? p.protect.accessCode : '••••••') : '—'}
-                </span>
-                {p.protect.accessCode && (
-                  <button
-                    onClick={() => setReveal(!reveal)}
-                    aria-label={reveal ? 'Hide access code' : 'Show access code'}
-                    className="text-muted hover:text-fg"
-                  >
-                    <I n={reveal ? 'eye-slash' : 'eye'} />
-                  </button>
-                )}
-              </span>
             </Info>
           </dl>
         </Card>

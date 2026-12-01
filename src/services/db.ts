@@ -33,7 +33,22 @@ export const toProduct = (r: Row): Product => ({
   boxImage: (r.box_image as string | null) ?? '', boxHotspots: (r.box_hotspots as Product['hotspots']) ?? [],
   sheet: { ...noSheet, ...((r.sheet as Partial<ProductSheet> | null) ?? {}) },
   formulas: toFormulas(r.formulas),
+  mediaLoaded: true,
+  hasBoxImage: !!r.box_image,
 });
+// A row of the products_light view (or a live-update row): everything but the pictures.
+export const toLightProduct = (r: Row): Product => {
+  const strip = (hs: unknown) => ((hs as Product['hotspots']) ?? []).map((h) => ({ ...h, photo: undefined }));
+  return {
+    ...toProduct(r),
+    image: '',
+    boxImage: '',
+    hotspots: strip(r.hotspots),
+    boxHotspots: strip(r.box_hotspots),
+    mediaLoaded: false,
+    hasBoxImage: 'has_box_image' in r ? !!r.has_box_image : !!r.box_image,
+  };
+};
 export const fromProduct = (p: Product) => ({
   id: p.id, code: p.code, name: p.name, image: p.image, category: p.category, status: p.status, archived: p.archived,
   created: p.created, updated: p.updated, qa: p.qa, lab: p.lab, assigned_role: p.assignedRole, assigned_user: p.assignedUser || null,
