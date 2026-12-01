@@ -667,7 +667,16 @@ function useStoreValue() {
       status: 'Pending',
     };
     setOtp((o) => [req, ...o]);
-    write('Access request', (c) => c.from('otp_requests').insert(db.fromOtp(req)));
+    write('Access request', async (c) => {
+      const res = await c.from('otp_requests').insert(db.fromOtp(req));
+      // Once saved, email the Approvers (the server skips this if notifications are off or
+      // email is not set up). The in-app notice below goes out either way.
+      if (!res.error && settings.nOtp)
+        serverApi('/api/otp/notify', 'POST', { id: req.id }).catch((e: Error) =>
+          console.error('Approver email failed:', e.message),
+        );
+      return res;
+    });
     log({
       ...actor(),
       action: 'OTP Request',

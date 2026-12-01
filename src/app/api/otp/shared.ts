@@ -1,5 +1,6 @@
 import { after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { sendOtpMail, smtpConfigured } from './mail';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secret = process.env.SUPABASE_SECRET_KEY;
@@ -48,6 +49,22 @@ export async function otpServer(request: Request) {
   // minute ("you can only request this after N seconds"); rather than make anyone press Resend,
   // wait that out after replying and send it then.
   const sendCode = async (email: string) => {
+    // Our own SMTP: Supabase creates the code without emailing it, and we send it ourselves
+    // (our sender, no Supabase email limit). Checking it (verifyOtp) works the same either way.
+    if (smtpConfigured()) {
+      const { data, error } = await sb.auth.admin.generateLink({ type: 'magiclink', email });
+      const code = data?.properties?.email_otp;
+      if (error || !code) return fail(502, error?.message ?? 'The code could not be created.');
+      const { data: st } = await sb.from('settings').select('data').maybeSingle();
+      const cfg = (st?.data ?? {}) as { otpExpiryMinutes?: number; systemName?: string };
+      try {
+        await sendOtpMail(email, code, cfg.otpExpiryMinutes || 10, cfg.systemName?.trim() || 'Product Bible');
+      } catch (e) {
+        console.error('OTP email failed:', (e as Error).message);
+        return fail(502, 'The code email could not be sent. Check the SMTP settings.');
+      }
+      return Response.json({ ok: true, to: email });
+    }
     const send = () => mailer().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     const { error } = await send();
     const wait = Number(error?.message.match(/after (\d+) seconds?/)?.[1]);
